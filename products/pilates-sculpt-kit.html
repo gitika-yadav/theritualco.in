@@ -90,10 +90,18 @@
         },
         {
             "@type": "Question",
+            "name": "Can I choose the dumbbell weight?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. Choose 1kg or 2kg when you add the kit to your cart. The 2kg set adds ₹500 to the kit price."
+            }
+        },
+        {
+            "@type": "Question",
             "name": "How much do I save versus buying the pieces separately?",
             "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "The pieces cost ₹8,496 separately; the kit is ₹7,499, a saving of ₹997."
+                "text": "With 1kg dumbbells, the pieces cost ₹8,496 separately; the kit is ₹7,499, a saving of ₹997. The 2kg option adds ₹500 to both totals, so the saving stays the same."
             }
         },
         {
@@ -152,6 +160,21 @@
             <p style="font-size:11px;color:#a09890;margin-top:8px;">One colour applies to all pieces in this kit.</p>
         </div>
 
+        <div class="opt kit-weight">
+            <label class="opt__label" id="dumbbell-weight-label">Dumbbell weight &mdash; <span id="dumbbell-weight-name">1 kg</span></label>
+            <div class="weight-picker kit-weight-picker" role="radiogroup" aria-labelledby="dumbbell-weight-label">
+                <button type="button" class="weight-option active selected" role="radio" data-name="1 kg" data-weight="1kg" data-extra="0" aria-checked="true" aria-pressed="true" onclick="selectDumbbellWeight(this)">
+                    <span class="weight-option__kg">1 kg</span>
+                    <span class="weight-option__detail"><span class="weight-option__launch">Included</span></span>
+                </button>
+                <button type="button" class="weight-option" role="radio" data-name="2 kg" data-weight="2kg" data-extra="500" aria-checked="false" aria-pressed="false" onclick="selectDumbbellWeight(this)">
+                    <span class="weight-option__kg">2 kg</span>
+                    <span class="weight-option__detail"><span class="weight-option__launch">+&#8377;500</span></span>
+                </button>
+            </div>
+            <p class="kit-weight-note">Choose 2kg dumbbells for an extra &#8377;500.</p>
+        </div>
+
         <div class="kit-contents">
             <a href="/products/the-ritual-ring" class="kit-contents__row">
                 <img class="kit-contents__img" data-imgBlack="/images/the-ritual-ring-black.webp" data-imgCream="/images/the-ritual-ring-cream.webp" data-imgPink="/images/the-ritual-ring-pink.webp" data-imgCoffee="/images/the-ritual-ring-detail.webp" src="/images/the-ritual-ring-all-colours.webp" alt="The Ritual Ring"/>
@@ -170,12 +193,12 @@
                 <span class="kit-contents__price">₹999</span>
             </a>
             <a href="/products/capsule-dumbbell" class="kit-contents__row">
-                <img class="kit-contents__img" data-imgBlack="/images/capsule-dumbbell-black.webp" data-imgCream="/images/capsule-dumbbell-cream.webp" data-imgPink="/images/capsule-dumbbell-pink.webp" data-imgCoffee="/images/capsule-dumbbell-coffee.webp" src="/images/capsule-dumbbell-black.webp" alt="Capsule Dumbbells 1kg"/>
+                <img id="dumbbell-img" class="kit-contents__img" data-imgBlack="/images/capsule-dumbbell-black.webp" data-imgCream="/images/capsule-dumbbell-cream.webp" data-imgPink="/images/capsule-dumbbell-pink.webp" data-imgCoffee="/images/capsule-dumbbell-coffee.webp" src="/images/capsule-dumbbell-black.webp" alt="Capsule Dumbbells 1kg"/>
                 <span class="kit-contents__text">
-<span class="kit-contents__name">Capsule Dumbbells 1kg</span>
+<span class="kit-contents__name" id="dumbbell-name">Capsule Dumbbells 1kg</span>
 <span class="kit-contents__desc">Silicone over cast-iron core</span>
 </span>
-                <span class="kit-contents__price">₹2,499</span>
+                <span class="kit-contents__price" id="dumbbell-price" data-base-price="2499">₹2,499</span>
             </a>
             <a href="/products/the-ritual-cuffs" class="kit-contents__row">
                 <img class="kit-contents__img" data-imgBlack="/images/cuffs-black-wrists.webp" data-imgCream="/images/cuffs-cream-ankles-ball.webp" data-imgPink="/images/cuffs-pink-wrists-back.webp" data-imgCoffee="/images/cuffs-coffee-wrists.webp" src="/images/cuffs-black-wrists.webp" alt="The Ritual Cuffs"/>
@@ -187,12 +210,12 @@
             </a>
         </div>
 
-        <div class="price-block">
+        <div class="price-block" data-kit-price="7499" data-kit-retail="8496" data-kit-save="997">
             <div class="price-row">
                 <span class="price" id="price-launch">&#8377;7,499</span>
-                <span class="price-retail">&#8377;8,496</span>
+                <span class="price-retail" id="price-retail">&#8377;8,496</span>
             </div>
-            <span class="price-note"><strong>You save &#8377;997</strong> &middot; In stock &middot; No mat included</span>
+            <span class="price-note"><strong id="price-save">You save &#8377;997</strong> &middot; In stock &middot; No mat included</span>
         </div>
 
         <button type="button" class="btn-primary" id="preorder-btn">Add to Cart</button>
@@ -227,7 +250,7 @@
                             <tbody>
                             <tr><td>The Ritual Ring</td><td>Pilates resistance ring</td></tr>
                             <tr><td>The Ritual Ball</td><td>25cm mini pilates ball</td></tr>
-                            <tr><td>Capsule Dumbbells</td><td>1kg pair</td></tr>
+                            <tr><td>Capsule Dumbbells</td><td id="dumbbell-spec">1kg pair</td></tr>
                             <tr><td>The Ritual Cuffs</td><td>2lb ankle/wrist weights, pair</td></tr>
                             <tr><td>Colour</td><td>Same colourway across all pieces</td></tr>
                             </tbody>
@@ -243,7 +266,7 @@
                 </button>
                 <div class="accordion__body">
                     <div class="accordion__inner">
-                        <p>Made for people who already own a mat and want to add resistance. The ring and ball train inner thighs, arms and core; 1kg dumbbells and silicone ankle weights turn leg lifts, bridges and arm series into real strength work.</p>
+                        <p>Made for people who already own a mat and want to add resistance. The ring and ball train inner thighs, arms and core; 1kg or 2kg dumbbells and silicone ankle weights turn leg lifts, bridges and arm series into real strength work.</p>
                         <p>Starting from scratch? The <a href="/products/pilates-starter-kit">Pilates Starter Kit</a> includes a mat. Compare every kit on the <a href="/products/bundles">Pilates &amp; yoga kits</a> page.</p>
                     </div>
                 </div>
@@ -260,8 +283,10 @@
                         <p>No. It's made for the mat you already own. If you need one, choose the <a href="/products/pilates-starter-kit">Pilates Starter Kit</a> or the <a href="/products/pilates-complete-kit">Pilates Complete Kit</a>.</p>
                         <h3 class="kit-faq__q">What are the ankle weights for?</h3>
                         <p>The Ritual Cuffs add resistance to leg lifts, side-lying work, bridges and glute exercises, the moves that make mat Pilates feel like a sculpting class.</p>
+                        <h3 class="kit-faq__q">Can I choose the dumbbell weight?</h3>
+                        <p>Yes. Choose 1kg or 2kg when you add the kit to your cart. The 2kg set adds ₹500 to the kit price.</p>
                         <h3 class="kit-faq__q">How much do I save versus buying the pieces separately?</h3>
-                        <p>The pieces cost ₹8,496 separately; the kit is ₹7,499, a saving of ₹997.</p>
+                        <p>With 1kg dumbbells, the pieces cost ₹8,496 separately; the kit is ₹7,499, a saving of ₹997. The 2kg option adds ₹500 to both totals, so the saving stays the same.</p>
                         <h3 class="kit-faq__q">Can I choose the colour?</h3>
                         <p>Yes. Choose Oat Latte, Strawberry Milk, Vanilla Cream or Onyx Black, and every piece in the kit arrives in that colour.</p>
                         <h3 class="kit-faq__q">Do you ship across India?</h3>
@@ -328,6 +353,34 @@
         probe.src = newSrc;
     }
 
+    function selectDumbbellWeight(btn) {
+        document.querySelectorAll('.kit-weight-picker .weight-option').forEach(function(w) {
+            w.classList.remove('active','selected');
+            w.setAttribute('aria-checked','false');
+            w.setAttribute('aria-pressed','false');
+        });
+        btn.classList.add('active','selected');
+        btn.setAttribute('aria-checked','true');
+        btn.setAttribute('aria-pressed','true');
+
+        var extra = parseInt(btn.dataset.extra, 10) || 0;
+        var block = document.querySelector('.price-block[data-kit-price]');
+        var basePrice = parseInt(block.dataset.kitPrice, 10) || 0;
+        var baseRetail = parseInt(block.dataset.kitRetail, 10) || basePrice;
+        var baseSave = parseInt(block.dataset.kitSave, 10) || 0;
+        var dumbbellPrice = document.getElementById('dumbbell-price');
+        var formatRs = function (n) { return '₹' + n.toLocaleString('en-IN'); };
+
+        document.getElementById('dumbbell-weight-name').textContent = btn.dataset.name;
+        document.getElementById('dumbbell-name').textContent = 'Capsule Dumbbells ' + btn.dataset.name;
+        document.getElementById('dumbbell-spec').textContent = btn.dataset.name + ' pair';
+        dumbbellPrice.textContent = formatRs((parseInt(dumbbellPrice.dataset.basePrice, 10) || 0) + extra);
+        document.getElementById('dumbbell-img').alt = 'Capsule Dumbbells ' + btn.dataset.name;
+        document.getElementById('price-launch').textContent = formatRs(basePrice + extra);
+        document.getElementById('price-retail').textContent = formatRs(baseRetail + extra);
+        document.getElementById('price-save').textContent = 'You save ' + formatRs(baseSave);
+    }
+
     function toggleAcc(trigger) {
         var item = trigger.closest('.accordion__item');
         var isOpen = item.classList.contains('open');
@@ -349,11 +402,17 @@
         }
         var color = document.querySelector('.swatch.is-selected');
         var colorVal = color ? color.dataset.color : 'Black';
+        var weight = document.querySelector('.kit-weight-picker .weight-option.selected');
+        var weightVal = weight ? weight.dataset.weight : '1kg';
+        var extra = weight ? (parseInt(weight.dataset.extra, 10) || 0) : 0;
+        var block = document.querySelector('.price-block[data-kit-price]');
+        var priceVal = (parseInt(block.dataset.kitPrice, 10) || 7499) + extra;
         Cart.add({
             id: 'pilates-sculpt-kit',
             name: 'Pilates Sculpt Kit',
+            weight: weightVal,
             color: colorVal,
-            price: 7499,
+            price: priceVal,
             image: '/images/pilates-sculpt-kit.webp'
         });
         if (window.CartDrawer) {
