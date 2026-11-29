@@ -7,6 +7,9 @@ const { giftRows } = require("./shared/owner-email");
 const { createClient } = require("@supabase/supabase-js");
 const { PRODUCT_MAP, resolveProductKey } = require("./shared/product-map");
 const { KIT_MAP, PREORDER_SHIPS, resolveKitVariant } = require("./shared/kit-map");
+const { walletSummary, planCoins, reserveCoins, releaseCoins } = require("./shared/wallet");
+const { fulfilPaidOrder } = require("./shared/paid-order");
+const { coinsRow } = require("./shared/owner-email");
 
 const supabase = createClient(
     process.env.SUPABASE_URL,
@@ -19,14 +22,32 @@ exports.handler = async (event) => {
         return { statusCode: 405, body: "Method Not Allowed" };
     }
 
+    let coins = null;      // coins reserved for this checkout
+    let orderSaved = false;
+
     try {
         const body = JSON.parse(event.body);
-        const { cart, name, email, phone, address, landmark, pincode, city, state, user_id, payment_method } = body;
-        const isCod = payment_method === "cod";
+        const { cart, name, email, phone, address, landmark, pincode, city, state, payment_method } = body;
+        let isCod = payment_method === "cod";
 
         if (!cart || !cart.length || !name || !email || !phone || !address) {
             return { statusCode: 400, body: JSON.stringify({ error: "Missing required fields" }) };
         }
+
+        // The customer's account comes from their session token, never from the
+        // request body. Coins need a signed-in customer.
+        let walletUser = null;
+        const authHeader = (event.headers && (event.headers.authorization || event.headers.Authorization)) || "";
+        const bearer = /^Bearer\s+(.+)$/i.exec(String(authHeader).trim());
+        if (bearer) {
+            const { data: userData } = await supabase.auth.getUser(bearer[1]);
+            walletUser = (userData && userData.user) || null;
+        }
+        if (body.use_wallet && !walletUser) {
+            return { statusCode: 401, body: JSON.stringify({ error: "Please sign in again to use your coins." }) };
+        }
+        const accountUser = walletUser;
+        if (!body.use_wallet) walletUser = null;
 
         // ── Calculate total from cart ─────────────
         // Always validate price server-side against inventory
@@ -220,10 +241,27 @@ exports.handler = async (event) => {
         totalPaise = Math.max(0, totalPaise - discountPaise);
 
         const COD_FEE_PAISE = 9900; // ₹99
-        if (isCod) totalPaise += COD_FEE_PAISE;
+
+        // ── Coins: same rules as the checkout page (shared/wallet.js planCoins) ──
+        let earnBasePaise;
+        if (walletUser) {
+            const { available_paise } = await walletSummary(supabase, walletUser.id);
+            const plan = planCoins(totalPaise, isCod, available_paise);
+            coins = await reserveCoins(supabase, walletUser.id, plan.coins_paise);
+            if (!coins) {
+                return { statusCode: 409, body: JSON.stringify({ error: "Your coins balance has changed. Please refresh the page and try again." }) };
+            }
+            isCod = plan.cod;
+            totalPaise = plan.payable_paise;
+            earnBasePaise = plan.payable_paise - plan.cod_fee_paise;
+        } else {
+            earnBasePaise = totalPaise;
+            if (isCod) totalPaise += COD_FEE_PAISE;
+        }
+        const paidWithCoins = !!coins && totalPaise === 0;
 
         let rzOrder = null;
-        if (!isCod) {
+        if (!isCod && !paidWithCoins) {
             const razorpay = new Razorpay({
                 key_id:     process.env.RAZORPAY_KEY_ID,
                 key_secret: process.env.RAZORPAY_KEY_SECRET,
@@ -236,21 +274,25 @@ exports.handler = async (event) => {
             });
         }
         const codReceipt = "ritual_cod_" + Date.now();
-        const receiptId = isCod ? codReceipt : rzOrder.id;
+        const receiptId = paidWithCoins ? "ritual_coins_" + Date.now() : (isCod ? codReceipt : rzOrder.id);
 
 // ── Save ONE order row for the whole cart ────────────────
         const orderData = {
-            razorpay_order_id: isCod ? codReceipt : rzOrder.id,
-            status:            isCod ? "cod_unpaid" : "pending",
-            payment_method:    isCod ? "cod" : "online",
+            razorpay_order_id: receiptId,
+            status:            paidWithCoins ? "paid" : (isCod ? "cod_unpaid" : "pending"),
+            payment_method:    paidWithCoins ? "wallet" : (isCod ? "cod" : "online"),
             items:             orderItems,
             amount_paise:      totalPaise,
             shipping_address:  [address, landmark, city, state, pincode].filter(Boolean).join(", "),
+            wallet_redemption_id:  coins ? coins.id : null,
+            wallet_redeemed_paise: coins ? coins.amount_paise : 0,
+            wallet_earn_base_paise: earnBasePaise,
         };
         // Gift: recipient goes on the parcel, message on a card, no prices inside.
         if (body.gift && typeof body.gift === "object" && String(body.gift.recipient || "").trim()) {
             const giftPhone = String(body.gift.recipient_phone || "").replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
             if (!/^[6-9]\d{9}$/.test(giftPhone)) {
+                await releaseCoins(supabase, coins);
                 return { statusCode: 400, body: JSON.stringify({ error: "Please enter the gift recipient's 10-digit mobile number." }) };
             }
             const clean = (v, n) => String(v || "").replace(/[<>]/g, "").trim().slice(0, n);
@@ -265,20 +307,33 @@ exports.handler = async (event) => {
         orderData.ga_client_id  = /^\d+\.\d+$/.test(String(ga.client_id || "")) ? String(ga.client_id) : null;
         orderData.ga_session_id = /^\d+$/.test(String(ga.session_id || "")) ? String(ga.session_id) : null;
         orderData.ga_skip       = !!ga.staff || !isProdHost(event);
-        if (user_id) {
-            orderData.user_id = user_id;
-        } else {
-            orderData.guest_name  = name;
-            orderData.guest_email = email;
-            orderData.guest_phone = phone;
-        }
+        // Contact details are always kept on the order: shipping, emails and
+        // admin read them from here, signed in or not.
+        orderData.guest_name  = name;
+        orderData.guest_email = email;
+        orderData.guest_phone = phone;
+        if (accountUser) orderData.user_id = accountUser.id;
 
         const { data: order, error: insertErr } = await supabase
             .from("orders").insert(orderData).select("id").single();
 
         if (insertErr || !order) {
             console.error("Order insert error:", insertErr);
+            await releaseCoins(supabase, coins);
             return { statusCode: 500, body: JSON.stringify({ error: "Failed to save order — please try again." }) };
+        }
+
+        orderSaved = true;
+
+        // Paid in full with coins: nothing to collect, fulfil like a paid order.
+        if (paidWithCoins) {
+            await fulfilPaidOrder({
+                supabase, event,
+                order: { ...orderData, id: order.id, created_at: new Date().toISOString() },
+                paymentId: receiptId,
+                customerEmail: email, customerName: name,
+                meta: body.meta,
+            });
         }
 
         if (isCod) {
@@ -315,7 +370,7 @@ exports.handler = async (event) => {
                         p_qty:        orderItem.quantity || 1,
                     });
                     if (invErr) console.error("COD inventory increment error:", invErr);
-                    else if (ok === false) console.error("COD oversell rejected:", item.product_id, item.color);
+                    else if (ok === false) console.error("COD oversell rejected:", orderItem.product_id, orderItem.color);
                 }
             }
         }
@@ -339,6 +394,7 @@ exports.handler = async (event) => {
                         <div style="border: 1px solid #e8e2dc; border-radius: 10px; padding: 20px 24px; margin-bottom: 32px;">
                         <table style="width: 100%; font-size: 13px; border-collapse: collapse;">
                         ${itemLines}
+                        ${coins ? `<tr><td style="color:#a09890;padding-top:10px;border-top:1px solid #e8e2dc;">Coins used</td><td style="text-align:right;padding-top:10px;border-top:1px solid #e8e2dc;">−₹${(coins.amount_paise / 100).toLocaleString("en-IN")}</td></tr>` : ""}
                         <tr><td style="color:#a09890;padding-top:10px;border-top:1px solid #e8e2dc;">Amount due on delivery</td><td style="text-align:right;font-weight:500;padding-top:10px;border-top:1px solid #e8e2dc;">₹${amount}</td></tr>
                         </table>
                         </div>
@@ -367,6 +423,7 @@ exports.handler = async (event) => {
                   <tr><td style="padding:6px 20px 6px 0;color:#888">Address</td><td>${address}</td></tr>
                   <tr><td style="padding:6px 20px 6px 0;color:#888">Items</td><td>${orderItems.map(i => `${i.product_name} ${i.weight} ${i.color} ×${i.quantity}`).join("<br>")}</td></tr>
                   ${giftRows(orderData)}
+                  ${coinsRow(orderData)}
                   <tr><td style="padding:6px 20px 6px 0;color:#888">Payment</td><td><strong>COD</strong></td></tr>
                   <tr><td style="padding:6px 20px 6px 0;color:#888">Amount due</td><td><strong>₹${amount}</strong></td></tr>
                   <tr><td style="padding:6px 20px 6px 0;color:#888">Receipt</td><td style="font-size:12px;color:#555">${codReceipt}</td></tr>
@@ -394,18 +451,20 @@ exports.handler = async (event) => {
         return {
             statusCode: 200,
             body: JSON.stringify({
-                order_id:          isCod ? codReceipt : rzOrder.id,
+                order_id:          receiptId,
                 amount:            totalPaise,
                 currency:          "INR",
                 internal_order_ids: order.id,
                 items:             orderItems,
-                payment_method:    isCod ? "cod" : "online",
+                payment_method:    orderData.payment_method,
                 gift_token:        orderData.gift_token || null,
+                wallet_redeemed_paise: orderData.wallet_redeemed_paise,
             }),
         };
 
     } catch (err) {
         console.error(err);
+        if (!orderSaved) await releaseCoins(supabase, coins).catch(() => {});
         return { statusCode: 500, body: JSON.stringify({ error: err.message }) };
     }
 };

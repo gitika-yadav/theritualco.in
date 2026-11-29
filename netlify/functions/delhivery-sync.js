@@ -9,6 +9,7 @@
 //   GET /.netlify/functions/delhivery-sync?secret=<CART_REMINDER_SECRET>   (&dry=1 to preview)
 
 const { createClient } = require("@supabase/supabase-js");
+const { emailEarnedCoins } = require("./shared/wallet");
 const { trackRefund } = require("./shared/ga4");
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
@@ -145,6 +146,7 @@ exports.handler = async (event) => {
                     report.returning.push({ awb: o.tracking_number, status: label });
                 }
                 if (!dry) await supabase.from("orders").update(upd).eq("id", o.id);
+                if (!dry && upd.status === "delivered") await emailEarnedCoins(supabase, o.id);
                 if (!dry && upd.status === "rto") {
                     const { data: full } = await supabase.from("orders").select("*").eq("id", o.id).single();
                     if (full) await trackRefund(supabase, full);

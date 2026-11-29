@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Runs the wallet migration and tests against a throwaway local PostgreSQL.
+# Usage: tests/wallet/run.sh            (needs initdb/pg_ctl/psql on PATH or PG_BIN)
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+PG_BIN="${PG_BIN:-$(dirname "$(command -v initdb 2>/dev/null || ls /usr/lib/postgresql/*/bin/initdb | tail -1)")}"
+DIR="$(mktemp -d)"; PORT="${PGPORT_TEST:-55432}"
+cleanup() { "$PG_BIN/pg_ctl" -D "$DIR/data" stop -m fast >/dev/null 2>&1 || true; rm -rf "$DIR"; }
+trap cleanup EXIT
+
+"$PG_BIN/initdb" -D "$DIR/data" -A trust -U postgres >/dev/null
+"$PG_BIN/pg_ctl" -D "$DIR/data" -o "-k $DIR -p $PORT -c listen_addresses=''" -l "$DIR/log" -w start >/dev/null
+PSQL=("$PG_BIN/psql" -h "$DIR" -p "$PORT" -U postgres -d postgres -X -q -v ON_ERROR_STOP=1)
+
+export PGOPTIONS="-c client_min_messages=warning"
+"${PSQL[@]}" -f "$HERE/stub.sql"
+for f in "$ROOT"/supabase/migrations/20261130_wallet_coins.sql; do "${PSQL[@]}" -f "$f"; done
+# migration must be safe to run twice
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/20261130_wallet_coins.sql"
+PGOPTIONS="" "${PSQL[@]}" -f "$HERE/wallet_test.sql" 2>&1 | grep -E 'ok  |FAIL|ERROR|PASSED' | sed -E 's/^psql:[^ ]+ NOTICE:  /  /'
+
+# Concurrency: two checkouts spending the same ₹20 at once — only one may get it.
+"${PSQL[@]}" <<'SQL'
+delete from public.wallet_issues; delete from public.wallet_redemptions; delete from public.wallet_credit_lots; delete from public.orders; delete from auth.users;
+insert into auth.users values ('00000000-0000-0000-0000-0000000000c3');
+insert into public.wallet_credit_lots (user_id, amount_paise, source, expires_at) values ('00000000-0000-0000-0000-0000000000c3', 2000, 'manual', now() + interval '30 days');
+SQL
+race() { "${PSQL[@]}" -At -c "begin; select redeemed_paise from public.wallet_redeem('00000000-0000-0000-0000-0000000000c3', 2000); select pg_sleep(1); commit;" | head -1; }
+race > "$DIR/r1" & race > "$DIR/r2" & wait
+got="$(cat "$DIR/r1" "$DIR/r2" | sort -n | tr '\n' ' ')"
+if [ "$got" = "0 2000 " ]; then echo "  ok  concurrent checkouts: one gets ₹20, the other ₹0"; else echo "FAIL concurrent checkouts: $got"; exit 1; fi
+echo "ALL WALLET DATABASE TESTS PASSED"
+
+# Netlify functions end to end against the same database.
+export WALLET_PSQL="[\"$PG_BIN/psql\",\"-h\",\"$DIR\",\"-p\",\"$PORT\",\"-U\",\"postgres\",\"-d\",\"postgres\",\"-X\",\"-q\"]"
+cd "$ROOT" && node --test --test-reporter=spec tests/wallet/functions.test.js tests/wallet/checkout-browser.test.js

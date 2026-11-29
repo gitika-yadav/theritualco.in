@@ -14,7 +14,11 @@
         .account-wrap{max-width:720px;margin:0 auto;padding:60px 24px 80px}
         .account-label{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#a09890;margin:0 0 8px}
         .account-title{font-family:'Cormorant Garamond',Georgia,serif;font-size:32px;font-weight:400;color:#3a3330;margin:0 0 4px}
-        .account-email{font-size:13px;color:#a09890;margin:0 0 40px}
+        .account-email{font-size:13px;color:#a09890;margin:0 0 24px}
+        .wallet-card{background:#fff;border:1px solid #e8e2dc;border-radius:12px;padding:20px 24px;margin:0 0 32px}
+        .wallet-label{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#a09890;margin:0 0 6px}
+        .wallet-balance{font-family:'Cormorant Garamond',Georgia,serif;font-size:30px;font-weight:400;color:#3a3330;margin:0 0 6px}
+        .wallet-note{font-size:12px;color:#a09890;margin:0}
         .account-nav{display:flex;gap:24px;border-bottom:1px solid #e8e2dc;margin-bottom:40px}
         .account-nav a{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#a09890;text-decoration:none;padding-bottom:12px;border-bottom:2px solid transparent;transition:color .2s,border-color .2s}
         .account-nav a.active{color:#3a3330;border-bottom-color:#3a3330}
@@ -84,6 +88,11 @@
 
     <!-- ORDERS TAB -->
     <div id="tab-orders">
+        <div class="wallet-card" id="wallet-card" style="display:none">
+            <p class="wallet-label">Your coins</p>
+            <p class="wallet-balance" id="wallet-balance">₹0</p>
+            <p class="wallet-note" id="wallet-note">Earn 2% back on every delivered order and spend your coins within 60 days.</p>
+        </div>
         <div class="loading" id="orders-loading">Loading orders…</div>
         <div id="ritual-collection"></div>
         <div id="orders-list" style="display:none"></div>
@@ -135,6 +144,23 @@
 
     // ── Load orders ──────────────────────────────────
     const { data: { session } } = await supabase.auth.getSession();
+
+    const walletRes = await fetch("/.netlify/functions/get-wallet", {
+        headers: { Authorization: `Bearer ${session.access_token}` }
+    });
+    if (walletRes.ok) {
+        const wallet = await walletRes.json();
+        const balance = Number(wallet.available_paise) || 0;
+        if (balance > 0) {
+            document.getElementById("wallet-card").style.display = "block";
+            document.getElementById("wallet-balance").textContent = "₹" + (balance / 100).toLocaleString("en-IN");
+            if (wallet.expiring_soon_paise > 0 && wallet.expiring_soon_at) {
+                const date = new Date(wallet.expiring_soon_at).toLocaleDateString("en-IN", { day: "numeric", month: "long" });
+                document.getElementById("wallet-note").textContent = `₹${(wallet.expiring_soon_paise / 100).toLocaleString("en-IN")} expires on ${date}. Earn 2% back on every delivered order.`;
+            }
+        }
+    }
+
     const res = await fetch("/.netlify/functions/get-orders", {
         headers: { Authorization: `Bearer ${session.access_token}` }
     });
