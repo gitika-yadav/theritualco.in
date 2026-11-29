@@ -6,6 +6,7 @@ const { prepaidOwnerEmail } = require("./shared/owner-email");
 const crypto = require("crypto");
 const { createClient } = require("@supabase/supabase-js");
 const { finalizeRedemption, creditPurchase } = require("./shared/wallet");
+const { sendCoinsCreditedEmail } = require("./shared/coins-email");
 
 const supabase = createClient(
     process.env.SUPABASE_URL,
@@ -84,6 +85,8 @@ exports.handler = async (event) => {
         if (alreadyPaid) {
             return { statusCode: 200, body: JSON.stringify({ success: true }) };
         }
+
+        await sendCoinsCreditedEmail(supabase, paidOrder, { email: customer_email, name: customer_name });
 
         // ── GA4: server-side purchase (counted even if the customer closes the tab) ──
         await trackPurchase(supabase, { ...paidOrder, razorpay_payment_id });

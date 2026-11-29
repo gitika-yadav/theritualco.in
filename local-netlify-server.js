@@ -13,6 +13,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const { fileURLToPath } = require("url");
+const { coinsCreditedHtml, coinsExpiringHtml } = require("./netlify/functions/shared/coins-email");
 
 const PORT = parseInt(process.argv[2], 10) || 8888;
 const ROOT = __dirname;
@@ -106,6 +107,18 @@ const MOCK_AVAILABILITY = {
 
 const server = http.createServer((req, res) => {
   const url = req.url || "/";
+
+  if (url === "/__coins-email-preview" || url.startsWith("/__coins-email-preview?")) {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(coinsCreditedHtml("Yash", 5000, new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString()));
+    return;
+  }
+
+  if (url === "/__coins-expiry-preview" || url.startsWith("/__coins-expiry-preview?")) {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(coinsExpiringHtml("Yash", 5000, new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString()));
+    return;
+  }
 
   if (url === "/__wallet-debug" || url.startsWith("/__wallet-debug?")) {
     res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });

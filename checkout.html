@@ -168,6 +168,9 @@
             <span>Total</span>
             <span id="total"></span>
         </div>
+        <div class="line" id="earn-line" style="display:none;color:#7a6f68;font-size:12px;align-items:flex-start;">
+            <span id="earn-copy"></span>
+        </div>
 
         <button class="pay" id="payBtn">Continue To Payment</button>
         <p class="ship">Free shipping &middot; <span id="dispatch-copy-2">Dispatched within 24 hours.</span></p>
@@ -224,6 +227,7 @@
     let walletBalancePaise = 0;
     let useWallet = false;
     let walletToken = null;
+    let isSignedIn = false;
 
     // ── Show/hide based on cart ───────────────────
     const cart = Cart.get();
@@ -251,6 +255,13 @@
 
     function getGrandTotal() {
         return Math.max(0, getPayableBeforeWallet() - getWalletApplied());
+    }
+
+    function getEarnCoinsPaise() {
+        const ad = window.appliedDiscount;
+        const base = Math.max(0, Cart.total() - (ad ? (ad.discount_amount || 0) : 0));
+        const coins = Math.round(Math.round(base * 100) / 5000);
+        return coins > 0 ? coins * 100 : 0;
     }
 
     // GA4 ids from the browser cookies, so the server-side purchase keeps this visit's source.
@@ -304,6 +315,17 @@
         }
 
         totalEl.textContent = "₹" + getGrandTotal().toLocaleString("en-IN");
+
+        const earnLine = document.getElementById("earn-line");
+        const earnCoins = getEarnCoinsPaise();
+        if (earnLine) {
+            earnLine.style.display = earnCoins > 0 ? "flex" : "none";
+            if (earnCoins > 0) {
+                document.getElementById("earn-copy").textContent = isSignedIn
+                    ? `You'll earn ₹${(earnCoins / 100).toLocaleString("en-IN")} in coins after this order — spend them within 60 days.`
+                    : "Sign in to earn 2% back as coins on this order — spend them within 60 days.";
+            }
+        }
     }
 
     renderSummary();
@@ -369,6 +391,8 @@
 
     // ── Pre-fill if logged in ─────────────────────
     const user = await getUser();
+    isSignedIn = !!user;
+    renderSummary();
     if (user) {
         const greeting = document.getElementById("auth-greeting");
         greeting.style.display = "block";

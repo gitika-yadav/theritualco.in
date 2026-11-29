@@ -8,6 +8,7 @@ const { createClient } = require("@supabase/supabase-js");
 const { PRODUCT_MAP, resolveProductKey } = require("./shared/product-map");
 const { KIT_MAP, PREORDER_SHIPS, resolveKitVariant } = require("./shared/kit-map");
 const { finalizeRedemption, creditPurchase } = require("./shared/wallet");
+const { sendCoinsCreditedEmail } = require("./shared/coins-email");
 
 const supabase = createClient(
     process.env.SUPABASE_URL,
@@ -352,6 +353,7 @@ exports.handler = async (event) => {
         if (walletOnly) {
             await finalizeRedemption(supabase, savedOrder);
             await creditPurchase(supabase, savedOrder);
+            await sendCoinsCreditedEmail(supabase, savedOrder, { email, name });
             await trackPurchase(supabase, savedOrder);
             if (!orderData.ga_skip) {
                 const meta = (body.meta && typeof body.meta === "object") ? body.meta : {};

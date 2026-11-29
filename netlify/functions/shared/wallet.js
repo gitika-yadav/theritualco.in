@@ -37,14 +37,17 @@ async function creditPurchase(supabase, order) {
         return false;
     }
 
+    const earnedAt = new Date(now).toISOString();
     const { error: updateErr } = await supabase
         .from("orders")
-        .update({ wallet_earned_paise: amountPaise, wallet_earned_at: new Date(now).toISOString() })
+        .update({ wallet_earned_paise: amountPaise, wallet_earned_at: earnedAt })
         .eq("id", order.id);
     if (updateErr) {
         console.error("Wallet earned update error:", updateErr);
         return false;
     }
+    order.wallet_earned_paise = amountPaise;
+    order.wallet_earned_at = earnedAt;
     return true;
 }
 
@@ -93,6 +96,7 @@ async function unreverseRedemption(supabase, order) {
 }
 
 module.exports = {
+    EARN_WINDOW_DAYS,
     earnedCoinsPaise,
     finalizeRedemption,
     creditPurchase,

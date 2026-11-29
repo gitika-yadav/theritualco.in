@@ -2,6 +2,7 @@ const { createClient } = require("@supabase/supabase-js");
 const { trackRefund } = require("./shared/ga4");
 const { verifyAdminToken, getTokenFromEvent } = require("./shared/verify-admin-token");
 const { finalizeRedemption, creditPurchase, reversePurchase, restoreRedemption, unreverseRedemption } = require("./shared/wallet");
+const { sendCoinsCreditedEmail } = require("./shared/coins-email");
 
 async function sendEmail({ to, subject, html }) {
     const res = await fetch("https://api.resend.com/emails", {
@@ -139,8 +140,12 @@ exports.handler = async (event) => {
     const wasBad = prev === "rto" || prev === "returned";
 
     if (status === "delivered" && order.payment_method === "cod") {
+        const shouldEmailCoins = !order.wallet_earned_at;
         await finalizeRedemption(supabase, order);
         await creditPurchase(supabase, order);
+        if (shouldEmailCoins && order.wallet_earned_at) {
+            await sendCoinsCreditedEmail(supabase, order);
+        }
     }
 
     if (badStatus && !wasBad) {
