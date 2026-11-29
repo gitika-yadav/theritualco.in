@@ -76,11 +76,11 @@ const ITEMS = [
 
     // ── Kits ──
     { id: 'KIT-PILATES-STARTER', group: 'pilates-starter-kit', title: 'Pilates Starter Kit – Mat, Ring, Ball & Dumbbells', price: 9996, salePrice: 8799, path: '/products/pilates-starter-kit', img: 'KIT-PILATES-STARTER', avail: 'in stock',
-      desc: 'The Ritual Mat, Ring, Ball and 1kg Capsule Dumbbells. Everything to start pilates at home. Free shipping across India.' },
+      desc: 'The Ritual Mat, Ring, Ball and 1kg or 2kg Capsule Dumbbells (2kg adds ₹500). Everything to start pilates at home. Free shipping across India.' },
     { id: 'KIT-PILATES-SCULPT', group: 'pilates-sculpt-kit', title: 'Pilates Sculpt Kit – Ring, Ball, Dumbbells & Cuffs', price: 8496, salePrice: 7499, path: '/products/pilates-sculpt-kit', img: 'KIT-PILATES-SCULPT', avail: 'in stock',
-      desc: 'For the mat you already own: The Ritual Ring, Ball, 1kg Capsule Dumbbells and Cuffs ankle weights. Free shipping across India.' },
+      desc: 'For the mat you already own: The Ritual Ring, Ball, 1kg or 2kg Capsule Dumbbells (2kg adds ₹500) and Cuffs ankle weights. Free shipping across India.' },
     { id: 'KIT-PILATES-COMPLETE', group: 'pilates-complete-kit', title: 'Pilates Complete Kit – All Six Pieces', price: 14394, salePrice: 12199, path: '/products/pilates-complete-kit', img: 'KIT-PILATES-COMPLETE', avail: 'in stock',
-      desc: 'Mat, ring, ball, 1kg dumbbells, cuffs and a block: the complete home pilates set. Free shipping across India.' },
+      desc: 'Mat, ring, ball, 1kg or 2kg dumbbells (2kg adds ₹500), cuffs and a block: the complete home pilates set. Free shipping across India.' },
     { id: 'KIT-YOGA-ESSENTIALS', group: 'yoga-essentials-kit', title: 'Yoga Essentials Kit – Mat, Belt & Block', price: 6397, salePrice: 5799, path: '/products/yoga-essentials-kit', img: 'KIT-YOGA-ESSENTIALS', avail: 'in stock',
       desc: 'The Ritual Mat, Belt and Block bundled together for a complete home yoga practice. Free shipping across India.' },
     { id: 'KIT-YOGA-STUDIO', group: 'yoga-studio-kit', title: 'Yoga Studio Kit – Belt & Two Blocks', price: 2297, salePrice: 2099, path: '/products/yoga-studio-kit', img: 'KIT-YOGA-STUDIO', avail: 'in stock',

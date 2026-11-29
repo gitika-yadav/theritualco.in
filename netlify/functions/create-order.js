@@ -6,7 +6,7 @@ const { sendPurchase } = require("./shared/meta-capi");
 const { giftRows } = require("./shared/owner-email");
 const { createClient } = require("@supabase/supabase-js");
 const { PRODUCT_MAP, resolveProductKey } = require("./shared/product-map");
-const { KIT_MAP, PREORDER_SHIPS } = require("./shared/kit-map");
+const { KIT_MAP, PREORDER_SHIPS, resolveKitVariant } = require("./shared/kit-map");
 
 const supabase = createClient(
     process.env.SUPABASE_URL,
@@ -48,13 +48,18 @@ exports.handler = async (event) => {
                 //    customer's chosen colour. If ANY component isn't active in
                 //    that colour, the whole kit line is skipped (all-or-nothing —
                 //    a kit can't ship half-finished).
-                const kitColor = item.color || "default";
-                const kitQty   = Math.max(1, Math.min(10, parseInt(item.qty) || 1));
+                const kitColor   = item.color || "default";
+                const kitQty     = Math.max(1, Math.min(10, parseInt(item.qty) || 1));
+                const kitVariant = resolveKitVariant(kit, item);
+                const kitDumbbell = kitVariant.components.find(c =>
+                    c.product_id === "capsule-1kg" || c.product_id === "capsule-2kg"
+                );
+                const kitWeight  = kitDumbbell ? PRODUCT_MAP[kitDumbbell.product_id].weight : null;
                 let kitValid = true;
                 let shortOf  = null;
                 const kitLineItems = [];
 
-                for (const comp of kit.components) {
+                for (const comp of kitVariant.components) {
                     const compProduct = PRODUCT_MAP[comp.product_id];
                     if (!compProduct) { kitValid = false; break; }
                     const compColor = comp.color || (comp.colorMap && comp.colorMap[kitColor]) || kitColor; // fixed-colour sets (e.g. sock trio) override the chosen colour; colorMap swaps a missing shade (pink kit -> cream belt)
@@ -115,15 +120,15 @@ exports.handler = async (event) => {
                 }
 
                 // One summary line for what the customer actually bought...
-                totalPaise += kit.price_paise * kitQty;
-                if (kit.noCodes) noCodePaise += kit.price_paise * kitQty;
+                totalPaise += kitVariant.price_paise * kitQty;
+                if (kit.noCodes) noCodePaise += kitVariant.price_paise * kitQty;
                 orderItems.push({
                     product_id:    kit.id,
                     product_name:  isPreorder ? `${kit.name} (Pre-order — ships ${PREORDER_SHIPS})` : kit.name,
-                    weight:        null,
+                    weight:        kitWeight,
                     color:         kitColor,
                     quantity:      kitQty,
-                    unit_paise:    kit.price_paise,
+                    unit_paise:    kitVariant.price_paise,
                     is_early_bird: false,
                     is_kit: true,
                     is_preorder: isPreorder,

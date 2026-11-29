@@ -27,3 +27,9 @@
 
 /* Kit contents price: light serif with level numerals, matching the main price */
 .kit-contents__price{font-family:'Cormorant Garamond',Georgia,serif;font-size:19px;font-weight:500;color:#2a2420;font-variant-numeric:lining-nums;font-feature-settings:"lnum" 1;letter-spacing:0;}
+
+body.tr-product-page .kit-weight{margin-bottom:20px;}
+body.tr-product-page .kit-weight .weight-picker{margin-bottom:0;}
+body.tr-product-page .kit-weight .weight-option{padding:14px 16px;}
+body.tr-product-page .kit-weight .weight-option__kg{font-size:20px;margin-bottom:2px;}
+body.tr-product-page .kit-weight-note{margin:8px 0 0;font-size:11px;color:#a09890;}

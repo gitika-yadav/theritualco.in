@@ -54,7 +54,7 @@
             "@type":"Product",
             "name":"Pilates Starter Kit",
             "brand":{"@type":"Brand","name":"The Ritual Co."},
-            "description":"Mat, Ring, Ball, and 1kg Dumbbells bundled to build a complete home Pilates practice.",
+            "description":"Mat, Ring, Ball, and 1kg or 2kg Dumbbells bundled to build a complete home Pilates practice.",
             "image":["https://theritualco.in/images/yoga-mat-black-lifestyle.webp"],
             "sku":"PKT-KT1",
             "category":"SportingGoods",
@@ -78,15 +78,15 @@
             "name": "Is this a good Pilates kit for beginners?",
             "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Yes. It's our recommended starting kit: mat, ring, ball and 1kg dumbbells cover the fundamentals of mat Pilates (core, control and light resistance) without needing a reformer."
+                "text": "Yes. It's our recommended starting kit: mat, ring, ball and 1kg or 2kg dumbbells cover the fundamentals of mat Pilates (core, control and light resistance) without needing a reformer."
             }
         },
         {
             "@type": "Question",
-            "name": "Why 1kg dumbbells?",
+            "name": "Can I choose the dumbbell weight?",
             "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Pilates uses slow, controlled movement, so light weights of 1–2kg per hand add resistance without breaking form. Most beginners start at 1kg."
+                "text": "Yes. Choose 1kg or 2kg when you add the kit to your cart. The 2kg set adds ₹500 to the kit price."
             }
         },
         {
@@ -94,7 +94,7 @@
             "name": "How much do I save versus buying the pieces separately?",
             "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "The pieces cost ₹9,996 separately; the kit is ₹8,799, a saving of ₹1,197."
+                "text": "With 1kg dumbbells, the pieces cost ₹9,996 separately; the kit is ₹8,799, a saving of ₹1,197. The 2kg option adds ₹500 to both totals, so the saving stays the same."
             }
         },
         {
@@ -153,6 +153,21 @@
             <p style="font-size:11px;color:#a09890;margin-top:8px;">One colour applies to all pieces in this kit.</p>
         </div>
 
+        <div class="opt kit-weight">
+            <label class="opt__label" id="dumbbell-weight-label">Dumbbell weight &mdash; <span id="dumbbell-weight-name">1 kg</span></label>
+            <div class="weight-picker kit-weight-picker" role="radiogroup" aria-labelledby="dumbbell-weight-label">
+                <button type="button" class="weight-option active selected" role="radio" data-name="1 kg" data-weight="1kg" data-extra="0" aria-checked="true" aria-pressed="true" onclick="selectDumbbellWeight(this)">
+                    <span class="weight-option__kg">1 kg</span>
+                    <span class="weight-option__detail"><span class="weight-option__launch">Included</span></span>
+                </button>
+                <button type="button" class="weight-option" role="radio" data-name="2 kg" data-weight="2kg" data-extra="500" aria-checked="false" aria-pressed="false" onclick="selectDumbbellWeight(this)">
+                    <span class="weight-option__kg">2 kg</span>
+                    <span class="weight-option__detail"><span class="weight-option__launch">+&#8377;500</span></span>
+                </button>
+            </div>
+            <p class="kit-weight-note">Choose 2kg dumbbells for an extra &#8377;500.</p>
+        </div>
+
         <div class="kit-contents">
             <a href="/products/the-ritual-mat" class="kit-contents__row">
                 <img class="kit-contents__img" data-imgBlack="/images/yoga-mat-black-lifestyle.webp" data-imgCream="/images/yoga-mat-lifestyle-1.webp" data-imgPink="/images/yoga-mat-pink-lifestyle.webp" data-imgCoffee="/images/yoga-mat-lifestyle-2.webp" src="/images/yoga-mat-black-lifestyle.webp" alt="The Ritual Mat"/>
@@ -179,21 +194,21 @@
                 <span class="kit-contents__price">₹999</span>
             </a>
             <a href="/products/capsule-dumbbell" class="kit-contents__row">
-                <img class="kit-contents__img" data-imgBlack="/images/capsule-dumbbell-black.webp" data-imgCream="/images/capsule-dumbbell-cream.webp" data-imgPink="/images/capsule-dumbbell-pink.webp" data-imgCoffee="/images/capsule-dumbbell-coffee.webp" src="/images/capsule-dumbbell-black.webp" alt="Capsule Dumbbells 1kg"/>
+                <img id="dumbbell-img" class="kit-contents__img" data-imgBlack="/images/capsule-dumbbell-black.webp" data-imgCream="/images/capsule-dumbbell-cream.webp" data-imgPink="/images/capsule-dumbbell-pink.webp" data-imgCoffee="/images/capsule-dumbbell-coffee.webp" src="/images/capsule-dumbbell-black.webp" alt="Capsule Dumbbells 1kg"/>
                 <span class="kit-contents__text">
-<span class="kit-contents__name">Capsule Dumbbells 1kg</span>
+<span class="kit-contents__name" id="dumbbell-name">Capsule Dumbbells 1kg</span>
 <span class="kit-contents__desc">Silicone over cast-iron core</span>
 </span>
-                <span class="kit-contents__price">₹2,499</span>
+                <span class="kit-contents__price" id="dumbbell-price" data-base-price="2499">₹2,499</span>
             </a>
         </div>
 
-        <div class="price-block">
+        <div class="price-block" data-kit-price="8799" data-kit-retail="9996" data-kit-save="1197">
             <div class="price-row">
                 <span class="price" id="price-launch">&#8377;8,799</span>
-                <span class="price-retail">&#8377;9,996</span>
+                <span class="price-retail" id="price-retail">&#8377;9,996</span>
             </div>
-            <span class="price-note"><strong>You save &#8377;1,197</strong> &middot; In stock &middot; Free shipping</span>
+            <span class="price-note"><strong id="price-save">You save &#8377;1,197</strong> &middot; In stock &middot; Free shipping</span>
         </div>
 
         <button type="button" class="btn-primary" id="preorder-btn">Add to Cart</button>
@@ -212,7 +227,7 @@
                 </button>
                 <div class="accordion__body">
                     <div class="accordion__inner">
-                        <p>Everything you need to build a real home Pilates practice from scratch — the Mat grounds every movement, the Ring and Ball train control and precision, and 1kg Dumbbells add resistance as you get stronger. One kit, one colourway, nothing to figure out.</p>
+                        <p>Everything you need to build a real home Pilates practice from scratch — the Mat grounds every movement, the Ring and Ball train control and precision, and 1kg or 2kg Dumbbells add resistance as you get stronger. One kit, one colourway, nothing to figure out.</p>
                     </div>
                 </div>
             </div>
@@ -229,7 +244,7 @@
                             <tr><td>The Ritual Mat</td><td>5mm, natural rubber</td></tr>
                             <tr><td>The Ritual Ring</td><td>Pilates resistance ring</td></tr>
                             <tr><td>The Ritual Ball</td><td>25cm mini pilates ball</td></tr>
-                            <tr><td>Capsule Dumbbells</td><td>1kg pair</td></tr>
+                            <tr><td>Capsule Dumbbells</td><td id="dumbbell-spec">1kg pair</td></tr>
                             <tr><td>Colour</td><td>Same colourway across all pieces</td></tr>
                             </tbody>
                         </table>
@@ -244,7 +259,7 @@
                 </button>
                 <div class="accordion__body">
                     <div class="accordion__inner">
-                        <p>Made for anyone starting Pilates at home. It gives you everything a beginner mat class uses, with nothing you won't need yet: a 5mm natural rubber mat, a Pilates ring and mini ball for core and inner-thigh work, and 1kg dumbbells for light, controlled strength.</p>
+                        <p>Made for anyone starting Pilates at home. It gives you everything a beginner mat class uses, with nothing you won't need yet: a 5mm natural rubber mat, a Pilates ring and mini ball for core and inner-thigh work, and 1kg or 2kg dumbbells for controlled strength.</p>
                         <p>Already have a mat? The <a href="/products/pilates-sculpt-kit">Pilates Sculpt Kit</a> brings the props without one. Want the full set? See the <a href="/products/pilates-complete-kit">Pilates Complete Kit</a>, or compare every kit on the <a href="/products/bundles">Pilates &amp; yoga kits</a> page.</p>
                     </div>
                 </div>
@@ -258,11 +273,11 @@
                 <div class="accordion__body">
                     <div class="accordion__inner">
                         <h3 class="kit-faq__q">Is this a good Pilates kit for beginners?</h3>
-                        <p>Yes. It's our recommended starting kit: mat, ring, ball and 1kg dumbbells cover the fundamentals of mat Pilates (core, control and light resistance) without needing a reformer.</p>
-                        <h3 class="kit-faq__q">Why 1kg dumbbells?</h3>
-                        <p>Pilates uses slow, controlled movement, so light weights of 1–2kg per hand add resistance without breaking form. Most beginners start at 1kg.</p>
+                        <p>Yes. It's our recommended starting kit: mat, ring, ball and 1kg or 2kg dumbbells cover the fundamentals of mat Pilates (core, control and light resistance) without needing a reformer.</p>
+                        <h3 class="kit-faq__q">Can I choose the dumbbell weight?</h3>
+                        <p>Yes. Choose 1kg or 2kg when you add the kit to your cart. The 2kg set adds ₹500 to the kit price.</p>
                         <h3 class="kit-faq__q">How much do I save versus buying the pieces separately?</h3>
-                        <p>The pieces cost ₹9,996 separately; the kit is ₹8,799, a saving of ₹1,197.</p>
+                        <p>With 1kg dumbbells, the pieces cost ₹9,996 separately; the kit is ₹8,799, a saving of ₹1,197. The 2kg option adds ₹500 to both totals, so the saving stays the same.</p>
                         <h3 class="kit-faq__q">Can I choose the colour?</h3>
                         <p>Yes. Choose Oat Latte, Strawberry Milk, Vanilla Cream or Onyx Black, and every piece in the kit arrives in that colour.</p>
                         <h3 class="kit-faq__q">Do you ship across India?</h3>
@@ -329,6 +344,34 @@
         probe.src = newSrc;
     }
 
+    function selectDumbbellWeight(btn) {
+        document.querySelectorAll('.kit-weight-picker .weight-option').forEach(function(w) {
+            w.classList.remove('active','selected');
+            w.setAttribute('aria-checked','false');
+            w.setAttribute('aria-pressed','false');
+        });
+        btn.classList.add('active','selected');
+        btn.setAttribute('aria-checked','true');
+        btn.setAttribute('aria-pressed','true');
+
+        var extra = parseInt(btn.dataset.extra, 10) || 0;
+        var block = document.querySelector('.price-block[data-kit-price]');
+        var basePrice = parseInt(block.dataset.kitPrice, 10) || 0;
+        var baseRetail = parseInt(block.dataset.kitRetail, 10) || basePrice;
+        var baseSave = parseInt(block.dataset.kitSave, 10) || 0;
+        var dumbbellPrice = document.getElementById('dumbbell-price');
+        var formatRs = function (n) { return '₹' + n.toLocaleString('en-IN'); };
+
+        document.getElementById('dumbbell-weight-name').textContent = btn.dataset.name;
+        document.getElementById('dumbbell-name').textContent = 'Capsule Dumbbells ' + btn.dataset.name;
+        document.getElementById('dumbbell-spec').textContent = btn.dataset.name + ' pair';
+        dumbbellPrice.textContent = formatRs((parseInt(dumbbellPrice.dataset.basePrice, 10) || 0) + extra);
+        document.getElementById('dumbbell-img').alt = 'Capsule Dumbbells ' + btn.dataset.name;
+        document.getElementById('price-launch').textContent = formatRs(basePrice + extra);
+        document.getElementById('price-retail').textContent = formatRs(baseRetail + extra);
+        document.getElementById('price-save').textContent = 'You save ' + formatRs(baseSave);
+    }
+
     function toggleAcc(trigger) {
         var item = trigger.closest('.accordion__item');
         var isOpen = item.classList.contains('open');
@@ -350,11 +393,17 @@
         }
         var color = document.querySelector('.swatch.is-selected');
         var colorVal = color ? color.dataset.color : 'Black';
+        var weight = document.querySelector('.kit-weight-picker .weight-option.selected');
+        var weightVal = weight ? weight.dataset.weight : '1kg';
+        var extra = weight ? (parseInt(weight.dataset.extra, 10) || 0) : 0;
+        var block = document.querySelector('.price-block[data-kit-price]');
+        var priceVal = (parseInt(block.dataset.kitPrice, 10) || 8799) + extra;
         Cart.add({
             id: 'pilates-starter-kit',
             name: 'Pilates Starter Kit',
+            weight: weightVal,
             color: colorVal,
-            price: 8799,
+            price: priceVal,
             image: '/images/yoga-mat-black-lifestyle.webp'
         });
         if (window.CartDrawer) {

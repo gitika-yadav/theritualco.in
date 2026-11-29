@@ -11,6 +11,10 @@
 // are marked is_preorder, and take no stock until fulfilled.
 const PREORDER_SHIPS = "December";
 
+const DUMBBELL_1KG_ID = "capsule-1kg";
+const DUMBBELL_2KG_ID = "capsule-2kg";
+const DUMBBELL_2KG_EXTRA_PAISE = 50000;
+
 const KIT_MAP = {
     "yoga-essentials-kit": {
         id: "yoga-essentials-kit",
@@ -87,4 +91,25 @@ const KIT_MAP = {
     },
 };
 
-module.exports = { KIT_MAP, PREORDER_SHIPS };
+function resolveKitVariant(kit, item) {
+    const wants2kg = String((item && item.weight) || "").toLowerCase() === "2kg";
+    const has1kg = kit.components.some(c => c.product_id === DUMBBELL_1KG_ID);
+
+    if (!wants2kg || !has1kg) {
+        return {
+            price_paise:  kit.price_paise,
+            mrp_paise:    kit.mrp_paise,
+            components:   kit.components,
+        };
+    }
+
+    return {
+        price_paise:  kit.price_paise + DUMBBELL_2KG_EXTRA_PAISE,
+        mrp_paise:    (kit.mrp_paise || kit.price_paise) + DUMBBELL_2KG_EXTRA_PAISE,
+        components:   kit.components.map(c =>
+            c.product_id === DUMBBELL_1KG_ID ? { ...c, product_id: DUMBBELL_2KG_ID } : c
+        ),
+    };
+}
+
+module.exports = { KIT_MAP, PREORDER_SHIPS, resolveKitVariant };
