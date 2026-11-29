@@ -1,6 +1,7 @@
 const { createClient } = require("@supabase/supabase-js");
 const { trackRefund } = require("./shared/ga4");
 const { verifyAdminToken, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { finalizeRedemption, creditPurchase, reversePurchase, restoreRedemption, unreverseRedemption } = require("./shared/wallet");
 
 async function sendEmail({ to, subject, html }) {
     const res = await fetch("https://api.resend.com/emails", {
@@ -133,6 +134,24 @@ exports.handler = async (event) => {
         .update(updates)
         .eq("id", order_id);
     if (updateErr) return { statusCode: 500, body: JSON.stringify({ error: updateErr.message }) };
+
+    const badStatus = status === "rto" || status === "returned";
+    const wasBad = prev === "rto" || prev === "returned";
+
+    if (status === "delivered" && order.payment_method === "cod") {
+        await finalizeRedemption(supabase, order);
+        await creditPurchase(supabase, order);
+    }
+
+    if (badStatus && !wasBad) {
+        await reversePurchase(supabase, order);
+        await restoreRedemption(supabase, order);
+    }
+
+    if (wasBad && !badStatus) {
+        await creditPurchase(supabase, { ...order, wallet_earned_at: null });
+        await unreverseRedemption(supabase, order);
+    }
 
     // GA4: an order that came back is refunded in analytics (once per order).
     if ((status === "rto" || status === "returned") && order.channel !== "event" && order.channel !== "wholesale") {

@@ -5,6 +5,7 @@ const Razorpay = require("razorpay");
 const { prepaidOwnerEmail } = require("./shared/owner-email");
 const crypto = require("crypto");
 const { createClient } = require("@supabase/supabase-js");
+const { finalizeRedemption, creditPurchase } = require("./shared/wallet");
 
 const supabase = createClient(
     process.env.SUPABASE_URL,
@@ -56,26 +57,36 @@ exports.handler = async (event) => {
             };
         }
 
-        // ── Mark order as paid ────────────────────────────
-        const { error: updateErr } = await supabase
-            .from("orders")
-            .update({
-                razorpay_payment_id,
-                razorpay_signature,
-                status: "paid",
-            })
-            .eq("id", order.id);
+        const alreadyPaid = order.status === "paid";
+        if (!alreadyPaid) {
+            const { error: updateErr } = await supabase
+                .from("orders")
+                .update({
+                    razorpay_payment_id,
+                    razorpay_signature,
+                    status: "paid",
+                })
+                .eq("id", order.id);
 
-        if (updateErr) {
-            console.error("Order update error:", updateErr);
-            return {
-                statusCode: 500,
-                body: JSON.stringify({ success: false, error: "Could not update order" }),
-            };
+            if (updateErr) {
+                console.error("Order update error:", updateErr);
+                return {
+                    statusCode: 500,
+                    body: JSON.stringify({ success: false, error: "Could not update order" }),
+                };
+            }
+        }
+
+        const paidOrder = { ...order, status: "paid" };
+        await finalizeRedemption(supabase, paidOrder);
+        await creditPurchase(supabase, paidOrder);
+
+        if (alreadyPaid) {
+            return { statusCode: 200, body: JSON.stringify({ success: true }) };
         }
 
         // ── GA4: server-side purchase (counted even if the customer closes the tab) ──
-        await trackPurchase(supabase, { ...order, razorpay_payment_id, status: "paid" });
+        await trackPurchase(supabase, { ...paidOrder, razorpay_payment_id });
 
         // ── Meta Conversions API (same event_id as the browser Pixel: the payment id) ──
         if (!order.ga_skip && isProdHost(event)) {

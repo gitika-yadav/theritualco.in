@@ -153,6 +153,17 @@
             <span id="discount-display"></span>
         </div>
         <!-- END DISCOUNT CODE -->
+        <div class="line" id="wallet-box" style="display:none;flex-direction:column;gap:6px;align-items:stretch;">
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#3a3330;cursor:pointer;">
+                <input type="checkbox" id="use-wallet" style="accent-color:#3a3330;">
+                <span>Use my coins <strong id="wallet-balance"></strong></span>
+            </label>
+            <span id="wallet-expiry" style="font-size:11px;color:#a09890;"></span>
+        </div>
+        <div class="line" id="wallet-line" style="display:none;color:#27ae60;">
+            <span>Coins applied</span>
+            <span id="wallet-display"></span>
+        </div>
         <div class="line total">
             <span>Total</span>
             <span id="total"></span>
@@ -208,7 +219,11 @@
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 
 <script type="module">
-    import { supabase, getUser } from "/javascript/auth.js";
+    import { supabase, getUser, getSession } from "/javascript/auth.js";
+
+    let walletBalancePaise = 0;
+    let useWallet = false;
+    let walletToken = null;
 
     // ── Show/hide based on cart ───────────────────
     const cart = Cart.get();
@@ -223,10 +238,19 @@
         return sel && sel.value === "cod" ? 99 : 0;
     }
 
-    function getGrandTotal() {
+    function getPayableBeforeWallet() {
         const ad = window.appliedDiscount;
         const base = ad ? Math.max(0, Cart.total() - (ad.discount_amount || 0)) : Cart.total();
         return base + getCodFee();
+    }
+
+    function getWalletApplied() {
+        if (!useWallet) return 0;
+        return Math.min(walletBalancePaise / 100, getPayableBeforeWallet());
+    }
+
+    function getGrandTotal() {
+        return Math.max(0, getPayableBeforeWallet() - getWalletApplied());
     }
 
     // GA4 ids from the browser cookies, so the server-side purchase keeps this visit's source.
@@ -271,11 +295,23 @@
 
         const codLine = document.getElementById("cod-line");
         if (codLine) codLine.style.display = getCodFee() ? "flex" : "none";
+
+        const walletLine = document.getElementById("wallet-line");
+        const walletApplied = getWalletApplied();
+        if (walletLine) {
+            walletLine.style.display = walletApplied > 0 ? "flex" : "none";
+            document.getElementById("wallet-display").textContent = "−₹" + walletApplied.toLocaleString("en-IN");
+        }
+
         totalEl.textContent = "₹" + getGrandTotal().toLocaleString("en-IN");
     }
 
     renderSummary();
     document.getElementById("payment").addEventListener("change", renderSummary);
+    document.getElementById("use-wallet").addEventListener("change", (e) => {
+        useWallet = !!e.target.checked;
+        renderSummary();
+    });
 
     // Gift option: show fields when ticked, live character count
     (function () {
@@ -352,6 +388,49 @@
         if (user.email) document.getElementById("email").value = user.email;
     }
 
+    async function loadWallet() {
+        const box = document.getElementById("wallet-box");
+        const toggle = document.getElementById("use-wallet");
+        if (!user) {
+            box.style.display = "none";
+            return;
+        }
+
+        const { data } = await getSession();
+        walletToken = data && data.session ? data.session.access_token : null;
+        if (!walletToken) {
+            box.style.display = "none";
+            return;
+        }
+
+        const res = await fetch("/.netlify/functions/get-wallet", {
+            headers: { Authorization: `Bearer ${walletToken}` }
+        });
+        if (!res.ok) {
+            box.style.display = "none";
+            return;
+        }
+
+        const summary = await res.json();
+        walletBalancePaise = Number(summary.available_paise) || 0;
+        toggle.checked = false;
+        useWallet = false;
+        box.style.display = walletBalancePaise > 0 ? "flex" : "none";
+        document.getElementById("wallet-balance").textContent = `(₹${(walletBalancePaise / 100).toLocaleString("en-IN")} available)`;
+
+        const soonPaise = Number(summary.expiring_soon_paise) || 0;
+        const expiryEl = document.getElementById("wallet-expiry");
+        if (soonPaise > 0 && summary.expiring_soon_at) {
+            const date = new Date(summary.expiring_soon_at).toLocaleDateString("en-IN", { day: "numeric", month: "long" });
+            expiryEl.textContent = `₹${(soonPaise / 100).toLocaleString("en-IN")} expires ${date}`;
+        } else {
+            expiryEl.textContent = "";
+        }
+        renderSummary();
+    }
+
+    await loadWallet();
+
     // ── Payment ───────────────────────────────────
     document.getElementById("payBtn").onclick = async () => {
         const cart    = Cart.get();
@@ -422,10 +501,21 @@
         const btn = document.getElementById("payBtn");
         btn.disabled = true; btn.textContent = "Creating order…";
         const codFee  = method === "cod" ? 99 : 0;
-        const baseAmount = appliedDiscount
-            ? Math.max(0, Cart.total() - (appliedDiscount.discount_amount || 0))
+        const baseAmount = window.appliedDiscount
+            ? Math.max(0, Cart.total() - (window.appliedDiscount.discount_amount || 0))
             : Cart.total();
-        const finalAmount = baseAmount + codFee;
+        const finalAmount = getGrandTotal();
+        const wantsWallet = useWallet && walletBalancePaise > 0;
+        if (wantsWallet && !walletToken) {
+            alert("Please sign in again to use your coins.");
+            btn.disabled = false; btn.textContent = "Continue To Payment";
+            return;
+        }
+        const orderHeaders = { "Content-Type": "application/json" };
+        if (wantsWallet && walletToken) orderHeaders.Authorization = `Bearer ${walletToken}`;
+        const walletPayload = wantsWallet
+            ? { use_wallet: true, wallet_reference: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) }
+            : {};
 
 // ── funnel events: shipping then payment ──
         gtag('event', 'add_shipping_info', {
@@ -472,7 +562,7 @@
             try {
                 const orderRes = await fetch("/.netlify/functions/create-order", {
                     method: "POST",
-                    headers: { "Content-Type": "application/json" },
+                    headers: orderHeaders,
                     body: JSON.stringify({
                         cart: cart.items,
                         name, email, phone,
@@ -480,11 +570,12 @@
                         user_id: user ? user.id : null,
                         amount: finalAmount,
                         payment_method: "cod",
-                        discount_code: appliedDiscount ? appliedDiscount.code : null,
-                        discount_amount: appliedDiscount ? appliedDiscount.discount_amount : 0,
+                        discount_code: window.appliedDiscount ? window.appliedDiscount.code : null,
+                        discount_amount: window.appliedDiscount ? window.appliedDiscount.discount_amount : 0,
                         gift,
                         ga: gaIds(),
-                        meta: metaIds()
+                        meta: metaIds(),
+                        ...walletPayload
                     })
                 });
                 const order = await orderRes.json();
@@ -497,11 +588,11 @@
                     try { localStorage.setItem("rc_last_gift", JSON.stringify({ t: order.gift_token, to: gift.recipient, phone: gift.recipient_phone })); } catch (e) {}
                 }
                 // GA4 "purchase" is sent once, with the items, from thank-you.html (reads rc_last_order below).
-                if (appliedDiscount) {
+                if (window.appliedDiscount) {
                     await fetch("/.netlify/functions/apply-discount", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ code: appliedDiscount.code })
+                        body: JSON.stringify({ code: window.appliedDiscount.code })
                     }).catch(() => {});
                 }
                 localStorage.setItem('rc_last_order', JSON.stringify({
@@ -531,18 +622,19 @@
         try {
             const orderRes = await fetch("/.netlify/functions/create-order", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: orderHeaders,
                 body: JSON.stringify({
                     cart: cart.items,
                     name, email, phone,
                     address, landmark, pincode, city, state,
                     user_id: user ? user.id : null,
                     amount: finalAmount,
-                    discount_code: appliedDiscount ? appliedDiscount.code : null,
-                    discount_amount: appliedDiscount ? appliedDiscount.discount_amount : 0,
+                    discount_code: window.appliedDiscount ? window.appliedDiscount.code : null,
+                    discount_amount: window.appliedDiscount ? window.appliedDiscount.discount_amount : 0,
                     gift,
                     ga: gaIds(),
-                        meta: metaIds()
+                    meta: metaIds(),
+                    ...walletPayload
                 })
             });
 
@@ -556,6 +648,30 @@
                 try { localStorage.setItem("rc_last_gift", JSON.stringify({ t: order.gift_token, to: gift.recipient, phone: gift.recipient_phone })); } catch (e) {}
             }
 
+            if (order.payment_method === "wallet" || order.amount === 0) {
+                if (window.appliedDiscount) {
+                    await fetch("/.netlify/functions/apply-discount", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ code: window.appliedDiscount.code })
+                    }).catch(() => {});
+                }
+                localStorage.setItem('rc_last_order', JSON.stringify({
+                    id: order.order_id,
+                    value: order.amount || 0,
+                    content_ids: Cart.get().items.map(i => i.id),
+                    num_items: Cart.count(),
+                    payment_type: 'Wallet',
+                    items: Cart.get().items.map(i => ({
+                        item_id: i.id, item_name: i.name, item_variant: i.weight,
+                        price: i.price, quantity: i.qty
+                    }))
+                }));
+                Cart.clear();
+                localStorage.setItem('rc_last_order_amount', order.amount || 0);
+                window.location.href = "/thank-you.html";
+                return;
+            }
 
             const rzp = new Razorpay({
                 key:         "rzp_live_T9AlUY5JK50B2P",
@@ -588,11 +704,11 @@
                         return;
                     }
                     // GA4 "purchase" is sent once, with the items, from thank-you.html (reads rc_last_order below).
-                    if (appliedDiscount) {
+                    if (window.appliedDiscount) {
                         await fetch("/.netlify/functions/apply-discount", {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ code: appliedDiscount.code })
+                            body: JSON.stringify({ code: window.appliedDiscount.code })
                         }).catch(() => {});
                     }
                     localStorage.setItem('rc_last_order', JSON.stringify({
@@ -639,7 +755,7 @@
 </script>
 
 <script>
-    let appliedDiscount = null;
+    window.appliedDiscount = null;
 
     // Kits are already discounted, so discount codes only apply to the other items.
     const NO_CODE_KITS = ["yoga-essentials-kit", "yoga-studio-kit", "pilates-starter-kit", "pilates-sculpt-kit", "pilates-complete-kit"];
@@ -671,18 +787,17 @@
             if (!res.ok) {
                 msg.textContent = data.error || "Invalid code";
                 msg.style.color = "#c0392b";
-                appliedDiscount = null;
+                window.appliedDiscount = null;
                 document.getElementById("discount-line").style.display = "none";
+                window.dispatchEvent(new Event("cart:updated"));
             } else {
-                appliedDiscount = data;
-                const final = Math.max(0, Cart.total() - (data.discount_amount || 0));
+                window.appliedDiscount = data;
                 document.getElementById("code-display").textContent = data.code;
                 document.getElementById("discount-display").textContent = data.free_shipping ? "Free shipping" : "−₹" + (data.discount_amount || 0).toLocaleString("en-IN");
                 document.getElementById("discount-line").style.display = "flex";
-                const cod = document.getElementById("payment").value === "cod" ? 99 : 0;
-                document.getElementById("total").innerText = "₹" + (final + cod).toLocaleString("en-IN");
                 msg.textContent = data.free_shipping ? "Free shipping applied!" : "You save ₹" + data.discount_amount.toLocaleString("en-IN");
                 msg.style.color = "#27ae60";
+                window.dispatchEvent(new Event("cart:updated"));
             }
         } catch {
             msg.textContent = "Something went wrong.";

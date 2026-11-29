@@ -70,6 +70,18 @@ function normalizeId(id, weight) {
 // Local mock of /.netlify/functions/get-availability so the front-end stock
 // cap (cart.js) can be tested without production data. Shape mirrors the real
 // function: availability[product_id] = { in_stock, colors: { color: { stock, ... } } }
+const EARN_WINDOW_DAYS = 60;
+
+function earnedCoinsPaise(earnBasePaise) {
+  const coins = Math.round((Number(earnBasePaise) || 0) / 5000);
+  return coins > 0 ? coins * 100 : 0;
+}
+
+const MOCK_LAST_ORDER_PAISE = 249900;
+const MOCK_LAST_ORDER_PAID_AT = new Date(Date.now() - 12 * 24 * 60 * 60 * 1000);
+const MOCK_WALLET_PAISE = earnedCoinsPaise(MOCK_LAST_ORDER_PAISE);
+const MOCK_WALLET_EXPIRES_AT = new Date(MOCK_LAST_ORDER_PAID_AT.getTime() + EARN_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+
 const MOCK_AVAILABILITY = {
   "capsule-1kg": {
     in_stock: true,
@@ -94,6 +106,31 @@ const MOCK_AVAILABILITY = {
 
 const server = http.createServer((req, res) => {
   const url = req.url || "/";
+
+  if (url === "/__wallet-debug" || url.startsWith("/__wallet-debug?")) {
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({
+      last_order_paise: MOCK_LAST_ORDER_PAISE,
+      paid_at: MOCK_LAST_ORDER_PAID_AT.toISOString(),
+      formula: "round(last_order_paise / 5000) * 100 = " + MOCK_WALLET_PAISE,
+      coins_paise: MOCK_WALLET_PAISE,
+      expires_at: MOCK_WALLET_EXPIRES_AT.toISOString(),
+    }));
+    return;
+  }
+
+  if (url === "/.netlify/functions/get-wallet" || url.startsWith("/.netlify/functions/get-wallet?")) {
+    const msToExpiry = MOCK_WALLET_EXPIRES_AT.getTime() - Date.now();
+    const expiringSoon = msToExpiry > 0 && msToExpiry <= 7 * 24 * 60 * 60 * 1000 ? MOCK_WALLET_PAISE : 0;
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({
+      available_paise: MOCK_WALLET_PAISE,
+      total_paise: MOCK_WALLET_PAISE,
+      expiring_soon_paise: expiringSoon,
+      expiring_soon_at: MOCK_WALLET_EXPIRES_AT.toISOString(),
+    }));
+    return;
+  }
 
   // --- mock /.netlify/functions/get-availability for local stock testing ---
   if (url === "/.netlify/functions/get-availability" || url.startsWith("/.netlify/functions/get-availability?")) {
@@ -137,8 +174,18 @@ const server = http.createServer((req, res) => {
             return;
           }
         }
+        const requestedPaise = Math.max(0, Math.round((Number(data.amount) || 0) * 100));
+        const walletPaise = data.use_wallet ? Math.min(MOCK_WALLET_PAISE, requestedPaise) : 0;
+        const payablePaise = Math.max(0, requestedPaise - walletPaise);
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ order_id: "local-mock-" + Date.now(), amount: Math.round((data.payment_method === "cod" ? 200 : 0) * 100), currency: "INR", items: items }));
+        res.end(JSON.stringify({
+          order_id: "local-mock-" + Date.now(),
+          amount: payablePaise,
+          currency: "INR",
+          items: items,
+          payment_method: payablePaise === 0 ? "wallet" : (data.payment_method || "online"),
+          wallet_redeemed_paise: walletPaise,
+        }));
       } catch (e) {
         res.writeHead(400, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "Bad request" }));

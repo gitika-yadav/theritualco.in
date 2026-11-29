@@ -7,6 +7,7 @@ const { giftRows } = require("./shared/owner-email");
 const { createClient } = require("@supabase/supabase-js");
 const { PRODUCT_MAP, resolveProductKey } = require("./shared/product-map");
 const { KIT_MAP, PREORDER_SHIPS, resolveKitVariant } = require("./shared/kit-map");
+const { finalizeRedemption, creditPurchase } = require("./shared/wallet");
 
 const supabase = createClient(
     process.env.SUPABASE_URL,
@@ -19,13 +20,36 @@ exports.handler = async (event) => {
         return { statusCode: 405, body: "Method Not Allowed" };
     }
 
+    let walletRedemption = null;
+    let walletCommitted = false;
+
+    const releaseWallet = async () => {
+        if (!walletRedemption || !walletRedemption.id || walletCommitted) return;
+        await supabase.rpc("wallet_release", { p_redemption_id: walletRedemption.id });
+    };
+
     try {
         const body = JSON.parse(event.body);
         const { cart, name, email, phone, address, landmark, pincode, city, state, user_id, payment_method } = body;
         const isCod = payment_method === "cod";
+        const useWallet = !!body.use_wallet;
+        let walletUser = null;
 
         if (!cart || !cart.length || !name || !email || !phone || !address) {
             return { statusCode: 400, body: JSON.stringify({ error: "Missing required fields" }) };
+        }
+
+        if (useWallet) {
+            const authHeader = (event.headers && (event.headers.authorization || event.headers.Authorization)) || "";
+            const match = /^Bearer\s+(.+)$/i.exec(String(authHeader).trim());
+            if (!match) {
+                return { statusCode: 401, body: JSON.stringify({ error: "Sign in to use your coins." }) };
+            }
+            const { data: userData, error: userErr } = await supabase.auth.getUser(match[1]);
+            if (userErr || !userData || !userData.user) {
+                return { statusCode: 401, body: JSON.stringify({ error: "Your session has expired. Please sign in again." }) };
+            }
+            walletUser = userData.user;
         }
 
         // ── Calculate total from cart ─────────────
@@ -218,12 +242,37 @@ exports.handler = async (event) => {
             }
         }
         totalPaise = Math.max(0, totalPaise - discountPaise);
+        const walletEarnBasePaise = totalPaise;
 
         const COD_FEE_PAISE = 9900; // ₹99
         if (isCod) totalPaise += COD_FEE_PAISE;
 
+        if (useWallet) {
+            const reference = String(body.wallet_reference || crypto.randomUUID()).slice(0, 80);
+            const { data: redemption, error: walletErr } = await supabase.rpc("wallet_redeem", {
+                p_user_id: walletUser.id,
+                p_amount_paise: totalPaise,
+                p_reference: reference,
+            });
+
+            if (walletErr) {
+                console.error("Wallet redeem error:", walletErr);
+                return { statusCode: 500, body: JSON.stringify({ error: "Could not apply your coins. Please try again." }) };
+            }
+
+            const row = Array.isArray(redemption) ? (redemption[0] || {}) : (redemption || {});
+            const amount = Number(row.amount_paise) || 0;
+            if (!row.id || amount <= 0) {
+                return { statusCode: 400, body: JSON.stringify({ error: "Your coins are no longer available. Please try again." }) };
+            }
+
+            walletRedemption = { id: row.id, amount_paise: amount };
+            totalPaise = Math.max(0, totalPaise - amount);
+        }
+
         let rzOrder = null;
-        if (!isCod) {
+        const walletOnly = totalPaise === 0;
+        if (!isCod && !walletOnly) {
             const razorpay = new Razorpay({
                 key_id:     process.env.RAZORPAY_KEY_ID,
                 key_secret: process.env.RAZORPAY_KEY_SECRET,
@@ -236,21 +285,26 @@ exports.handler = async (event) => {
             });
         }
         const codReceipt = "ritual_cod_" + Date.now();
-        const receiptId = isCod ? codReceipt : rzOrder.id;
+        const walletReceipt = "ritual_wallet_" + Date.now();
+        const receiptId = walletOnly ? walletReceipt : (isCod ? codReceipt : rzOrder.id);
 
 // ── Save ONE order row for the whole cart ────────────────
         const orderData = {
-            razorpay_order_id: isCod ? codReceipt : rzOrder.id,
-            status:            isCod ? "cod_unpaid" : "pending",
+            razorpay_order_id: receiptId,
+            status:            walletOnly ? "paid" : (isCod ? "cod_unpaid" : "pending"),
             payment_method:    isCod ? "cod" : "online",
             items:             orderItems,
             amount_paise:      totalPaise,
             shipping_address:  [address, landmark, city, state, pincode].filter(Boolean).join(", "),
+            wallet_redeemed_paise: walletRedemption ? walletRedemption.amount_paise : 0,
+            wallet_earn_base_paise: walletEarnBasePaise,
+            wallet_redemption_id: walletRedemption ? walletRedemption.id : null,
         };
         // Gift: recipient goes on the parcel, message on a card, no prices inside.
         if (body.gift && typeof body.gift === "object" && String(body.gift.recipient || "").trim()) {
             const giftPhone = String(body.gift.recipient_phone || "").replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
             if (!/^[6-9]\d{9}$/.test(giftPhone)) {
+                await releaseWallet();
                 return { statusCode: 400, body: JSON.stringify({ error: "Please enter the gift recipient's 10-digit mobile number." }) };
             }
             const clean = (v, n) => String(v || "").replace(/[<>]/g, "").trim().slice(0, n);
@@ -265,7 +319,9 @@ exports.handler = async (event) => {
         orderData.ga_client_id  = /^\d+\.\d+$/.test(String(ga.client_id || "")) ? String(ga.client_id) : null;
         orderData.ga_session_id = /^\d+$/.test(String(ga.session_id || "")) ? String(ga.session_id) : null;
         orderData.ga_skip       = !!ga.staff || !isProdHost(event);
-        if (user_id) {
+        if (walletUser) {
+            orderData.user_id = walletUser.id;
+        } else if (user_id) {
             orderData.user_id = user_id;
         } else {
             orderData.guest_name  = name;
@@ -278,10 +334,37 @@ exports.handler = async (event) => {
 
         if (insertErr || !order) {
             console.error("Order insert error:", insertErr);
+            await releaseWallet();
             return { statusCode: 500, body: JSON.stringify({ error: "Failed to save order — please try again." }) };
         }
 
-        if (isCod) {
+        walletCommitted = true;
+        const savedOrder = { ...orderData, id: order.id, created_at: new Date().toISOString() };
+
+        if (walletRedemption) {
+            const { error: attachErr } = await supabase.rpc("wallet_attach", {
+                p_redemption_id: walletRedemption.id,
+                p_order_id: order.id,
+            });
+            if (attachErr) console.error("Wallet attach error:", attachErr);
+        }
+
+        if (walletOnly) {
+            await finalizeRedemption(supabase, savedOrder);
+            await creditPurchase(supabase, savedOrder);
+            await trackPurchase(supabase, savedOrder);
+            if (!orderData.ga_skip) {
+                const meta = (body.meta && typeof body.meta === "object") ? body.meta : {};
+                await sendPurchase({
+                    eventId: walletReceipt, value: 0, items: orderItems,
+                    email, phone, name, city, state, zip: pincode,
+                    fbp: meta.fbp, fbc: meta.fbc, sourceUrl: meta.source_url,
+                    headers: event.headers, externalId: (meta.xid && /^[a-f0-9]{32}$/.test(meta.xid)) ? meta.xid : email,
+                });
+            }
+        }
+
+        if (isCod && !walletOnly) {
             await trackPurchase(supabase, { ...orderData, id: order.id, created_at: new Date().toISOString() });
             // Meta Conversions API: same event_id as the browser Pixel (the COD receipt), so Meta counts it once.
             if (!orderData.ga_skip) {
@@ -295,7 +378,7 @@ exports.handler = async (event) => {
             }
         }
 
-        if (isCod) {
+        if (isCod && !walletOnly) {
             for (const orderItem of orderItems) {
                 if (orderItem.is_preorder) continue; // no stock to take yet — fulfilled at restock
                 if (orderItem.is_kit) {
@@ -320,7 +403,7 @@ exports.handler = async (event) => {
             }
         }
 
-        if (isCod && process.env.RESEND_API_KEY) {
+        if (isCod && !walletOnly && process.env.RESEND_API_KEY) {
             const amount    = (totalPaise / 100).toLocaleString("en-IN");
             const orderTime = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
             const itemLines = orderItems.map(i =>
@@ -375,7 +458,7 @@ exports.handler = async (event) => {
                             }).catch((e) => console.error("[COD_EMAIL_OWNER_ERROR]", e.message));
         }
 
-        if (isCod && process.env.GOOGLE_SHEET_URL) {
+        if (isCod && !walletOnly && process.env.GOOGLE_SHEET_URL) {
             const first = orderItems[0] || {};
             await fetch(process.env.GOOGLE_SHEET_URL, {
                 method: "POST",
@@ -394,18 +477,20 @@ exports.handler = async (event) => {
         return {
             statusCode: 200,
             body: JSON.stringify({
-                order_id:          isCod ? codReceipt : rzOrder.id,
+                order_id:          receiptId,
                 amount:            totalPaise,
                 currency:          "INR",
                 internal_order_ids: order.id,
                 items:             orderItems,
-                payment_method:    isCod ? "cod" : "online",
+                payment_method:    walletOnly ? "wallet" : (isCod ? "cod" : "online"),
                 gift_token:        orderData.gift_token || null,
+                wallet_redeemed_paise: walletRedemption ? walletRedemption.amount_paise : 0,
             }),
         };
 
     } catch (err) {
         console.error(err);
+        await releaseWallet().catch((e) => console.error("Wallet release error:", e));
         return { statusCode: 500, body: JSON.stringify({ error: err.message }) };
     }
 };
