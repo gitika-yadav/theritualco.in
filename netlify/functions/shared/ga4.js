@@ -58,7 +58,7 @@ async function trackPurchase(supabase, order) {
             transaction_id: transactionId(order),
             currency: "INR",
             value: order.amount_paise / 100,
-            payment_type: order.payment_method === "online" ? "Online" : "COD",
+            payment_type: order.payment_method === "online" ? "Online" : (order.payment_method === "wallet" ? "Coins" : "COD"),
             items: items(order),
         },
     });

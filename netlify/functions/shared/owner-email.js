@@ -26,6 +26,12 @@ function giftRows(o) {
         ROW("Card message", o.gift_message ? "<em>“" + esc(o.gift_message) + "”</em>" : "—");
 }
 
+// Row for coins the customer spent on this order.
+function coinsRow(o) {
+    const paise = Number(o && o.wallet_redeemed_paise) || 0;
+    return paise > 0 ? ROW("Coins used", "−₹" + (paise / 100).toLocaleString("en-IN")) : "";
+}
+
 function istTime(d) {
     return new Date(d || Date.now()).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
 }
@@ -44,7 +50,8 @@ ${ROW("Address", esc(o.shipping_address))}
 ${ROW("Items", itemLines(o.items))}
 ${giftRows(o)}
 ${o.discount_code ? ROW("Discount", esc(o.discount_code) + (o.discount_amount ? " (−₹" + esc(o.discount_amount) + ")" : "")) : ""}
-${ROW("Payment", "<strong>Paid online</strong>")}
+${coinsRow(o)}
+${ROW("Payment", "<strong>" + (o.payment_method === "wallet" ? "Paid with coins" : "Paid online") + "</strong>")}
 ${ROW("Amount paid", "<strong>₹" + amount + "</strong>")}
 ${ROW("Payment ID", '<span style="font-size:12px;color:#555">' + esc(paymentId) + "</span>")}
 ${ROW("Time", istTime(o.created_at) + " IST")}
@@ -53,4 +60,4 @@ ${ROW("Time", istTime(o.created_at) + " IST")}
     return { to: OWNER_EMAIL, subject, html };
 }
 
-module.exports = { OWNER_EMAIL, giftRows, prepaidOwnerEmail, esc };
+module.exports = { OWNER_EMAIL, giftRows, coinsRow, prepaidOwnerEmail, esc };
