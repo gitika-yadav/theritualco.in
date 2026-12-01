@@ -61,6 +61,7 @@
         .badge-gifted{background:#f2e9fb;color:#6b3fa0;}
         .badge-rto{background:#fcebeb;color:#a32d2d;}
         .badge-returned{background:#f1efec;color:#6b625b;}
+        .badge-cancelled{background:#f1efec;color:#a32d2d;}
         .dot{width:6px;height:6px;border-radius:50%;display:inline-block;}
         .dot-paid{background:#639922;}
         .dot-shipped{background:#378add;}
@@ -71,6 +72,7 @@
         .dot-gifted{background:#9b6fd0;}
         .dot-rto{background:#e24b4a;}
         .dot-returned{background:#a09890;}
+        .dot-cancelled{background:#a32d2d;}
         .btn-sm{padding:5px 12px;border:0.5px solid #d0cbc4;border-radius:6px;font-size:12px;font-family:inherit;cursor:pointer;background:#fff;color:#3a3330;}
         .btn-sm:hover{background:#f5f2ee;}
         .btn-ship{background:#3a3330;color:#fff;border-color:#3a3330;}
@@ -199,6 +201,7 @@
         <button class="filter-btn" onclick="setFilter('delivered', this)">Delivered</button>
         <button class="filter-btn" onclick="setFilter('returns', this)">RTO / returns</button>
         <button class="filter-btn" onclick="setFilter('refunded', this)">Refunded</button>
+        <button class="filter-btn" onclick="setFilter('cancelled', this)">Cancelled</button>
         <button class="filter-btn" id="bulk-btn" onclick="openBulk()">Ship selected via Delhivery</button>
         <input class="search-input" type="text" id="search" placeholder="Search name, email, order ID..." oninput="renderOrders()"/>
         <button class="filter-btn" id="clear-pending-btn" onclick="clearAllPending()" style="color:#c0392b;border-color:#f5c6c6;margin-left:4px;">Clear all pending</button>
@@ -212,6 +215,34 @@
             </thead>
             <tbody id="orders-tbody"><tr><td colspan="7" class="empty">Loading orders...</td></tr></tbody>
         </table>
+    </div>
+</div>
+
+<!-- Cancel modal -->
+<div class="modal-overlay" id="cancel-modal">
+    <div class="modal">
+        <div class="modal-title">Cancel order</div>
+        <div class="modal-sub" id="cancel-sub">Order #—</div>
+        <div class="modal-field">
+            <label class="modal-label">Reason</label>
+            <select id="cancel-reason">
+                <option>Customer asked to cancel</option>
+                <option>Out of stock</option>
+                <option>COD not confirmed / customer unreachable</option>
+                <option>Duplicate order</option>
+                <option>Address not serviceable</option>
+                <option>Other</option>
+            </select>
+        </div>
+        <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:#3a3330;margin:4px 0 12px;cursor:pointer;">
+            <input type="checkbox" id="cancel-notify" checked> Email the customer that it's cancelled
+        </label>
+        <div id="cancel-notes" style="font-size:12px;color:#7a6f68;line-height:1.6;background:#f9f6f2;border-radius:8px;padding:10px 12px;"></div>
+        <div class="modal-footer">
+            <button class="btn-primary" id="cancel-confirm-btn" style="background:#a32d2d;" onclick="confirmCancel()">Cancel order</button>
+            <button class="btn-outline" onclick="closeCancel()">Keep order</button>
+        </div>
+        <div class="modal-status" id="cancel-status"></div>
     </div>
 </div>
 
@@ -320,7 +351,7 @@
     // collection; gifted = ₹0 creator/collaboration order. Both need the same
     // "mark shipped" flow as a regular paid order.
     const TO_SHIP_STATUSES = ["paid", "cod_unpaid", "gifted"];
-    const STATUS_LABELS = { paid: "paid", cod_unpaid: "COD", gifted: "gift", shipped: "shipped", delivered: "delivered", pending: "pending", refunded: "refunded", rto: "RTO · coming back", returned: "returned" };
+    const STATUS_LABELS = { paid: "paid", cod_unpaid: "COD", gifted: "gift", shipped: "shipped", delivered: "delivered", pending: "pending", refunded: "refunded", rto: "RTO · coming back", returned: "returned", cancelled: "cancelled" };
 
     // Orders now hold multiple line items in a JSONB array. This condenses them
     // into a short readable string for the table row, e.g.
@@ -477,7 +508,7 @@
             const labelBtn = o.courier === "Delhivery" && o.tracking_number
                 ? ` <button class="btn-sm" onclick="printLabel('${(o.shipment_boxes && o.shipment_boxes.length > 1 ? o.shipment_boxes : [o.tracking_number]).join(",")}', this)">Label${o.shipment_boxes && o.shipment_boxes.length > 1 ? "s ×" + o.shipment_boxes.length : ""}</button>` : "";
             const shipBtn = TO_SHIP_STATUSES.includes(status)
-                ? `<button class="btn-sm btn-ship" onclick="openDelhivery('${o.id}', event)">Ship via Delhivery</button> <button class="btn-sm" onclick="openShip('${o.id}', event)" title="Other courier / enter tracking yourself">Manual</button>`
+                ? `<button class="btn-sm btn-ship" onclick="openDelhivery('${o.id}', event)">Ship via Delhivery</button> <button class="btn-sm" onclick="openShip('${o.id}', event)" title="Other courier / enter tracking yourself">Manual</button> <button class="btn-sm" style="color:#a32d2d;border-color:#f5c6c6;" onclick="openCancel('${o.id}', event)" title="Cancel before shipping">Cancel</button>`
                 : (status === "shipped" || status === "delivered")
                     ? labelBtn.trim()
                     : status === "rto"
@@ -998,7 +1029,9 @@
       ${o.shipped_at ? `<div class="detail-row"><span class="detail-key">Shipped at</span><span class="detail-val">${new Date(o.shipped_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</span></div>` : ""}
     </div>` : ""}
     ${TO_SHIP_STATUSES.includes(o.status) ? `<button class="btn-primary" style="width:100%;margin-top:8px;" onclick="openDelhivery('${o.id}')">Ship via Delhivery</button>
-    <button class="btn-outline" style="width:100%;margin-top:8px;" onclick="openShip('${o.id}')">Mark as shipped (other courier)</button>` : ""}
+    <button class="btn-outline" style="width:100%;margin-top:8px;" onclick="openShip('${o.id}')">Mark as shipped (other courier)</button>
+    <button class="btn-outline" style="width:100%;margin-top:8px;color:#a32d2d;border-color:#f5c6c6;" onclick="openCancel('${o.id}')">Cancel order</button>` : ""}
+    ${o.status === "cancelled" ? `<p style="font-size:12px;color:#a09890;margin-top:10px;">Cancelled${o.cancelled_at ? " on " + new Date(o.cancelled_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : ""}${o.cancel_reason ? " · " + escHtml(o.cancel_reason) : ""}. ${o.restocked_at ? "Items were put back in stock." : ""}</p>` : ""}
     ${statusFixButtons(o)}
   `;
         document.getElementById("detail-overlay").style.display = "block";
@@ -1036,6 +1069,74 @@
         } catch (e) {
             alert("Error: " + e.message);
             btn.textContent = "Clear all pending";
+            btn.disabled = false;
+        }
+    }
+
+    // ── Cancel before shipping ─────────────────────────
+    let cancelOrderId = null;
+    function openCancel(id, e) {
+        e && e.stopPropagation();
+        const o = allOrders.find(x => x.id === id);
+        if (!o) return;
+        cancelOrderId = id;
+        const amt = "₹" + ((o.amount_paise || 0) / 100).toLocaleString("en-IN");
+        document.getElementById("cancel-sub").textContent = `${o.guest_name || o.customer_name || "—"} · ${itemsSummary(o.items).replace(/<[^>]+>/g, "")} · ${amt}`;
+        const notes = [];
+        const stockItems = (o.items || []).some(i => !i.is_preorder);
+        if (stockItems) notes.push("Items that were taken from stock go back on the shelf.");
+        if (o.courier === "Delhivery" && o.tracking_number) notes.push(`The Delhivery booking (AWB ${o.tracking_number}${o.shipment_boxes && o.shipment_boxes.length > 1 ? `, ${o.shipment_boxes.length} boxes` : ""}) is cancelled too.`);
+        else if (o.tracking_number) notes.push(`It has a ${o.courier || "courier"} tracking number (${o.tracking_number}). Cancel that booking with the courier yourself.`);
+        if (Number(o.wallet_redeemed_paise) > 0) notes.push(`₹${(o.wallet_redeemed_paise / 100).toLocaleString("en-IN")} of coins go back to the customer.`);
+        if (o.payment_method === "online" || (o.amount_paid_paise || 0) > 0) notes.push(`<strong>This doesn't refund money.</strong> Refund ${o.razorpay_payment_id ? "payment " + escHtml(o.razorpay_payment_id) + " " : ""}in Razorpay yourself.`);
+        if (o.status === "cod_unpaid") notes.push("COD: nothing was paid, so there's nothing to refund.");
+        document.getElementById("cancel-notes").innerHTML = notes.join("<br>");
+        const notify = document.getElementById("cancel-notify");
+        const canEmail = !!(o.guest_email || o.customer_email) && o.payment_method !== "creator_gift" && o.payment_method !== "event_stock";
+        notify.checked = canEmail; notify.disabled = !canEmail;
+        document.getElementById("cancel-status").textContent = "";
+        document.getElementById("cancel-status").className = "modal-status";
+        document.getElementById("cancel-confirm-btn").disabled = false;
+        document.getElementById("cancel-modal").style.display = "flex";
+    }
+    function closeCancel() {
+        document.getElementById("cancel-modal").style.display = "none";
+        cancelOrderId = null;
+    }
+    document.getElementById("cancel-modal").addEventListener("click", function (e) { if (e.target === this) closeCancel(); });
+    async function confirmCancel() {
+        const id = cancelOrderId;
+        if (!id) return;
+        const btn = document.getElementById("cancel-confirm-btn");
+        const st = document.getElementById("cancel-status");
+        btn.disabled = true; st.className = "modal-status"; st.textContent = "Cancelling…";
+        try {
+            const res = await fetch("/.netlify/functions/update-order", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-admin-token": SESSION_TOKEN },
+                body: JSON.stringify({ order_id: id, status: "cancelled",
+                    reason: document.getElementById("cancel-reason").value,
+                    notify: document.getElementById("cancel-notify").checked }),
+            });
+            const out = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(out.error || "Couldn't cancel this order.");
+            const o = allOrders.find(x => x.id === id);
+            if (o) {
+                o.status = "cancelled";
+                o.cancelled_at = new Date().toISOString();
+                o.cancel_reason = document.getElementById("cancel-reason").value;
+                if (out.restocked && out.restocked.length) o.restocked_at = o.cancelled_at;
+            }
+            const done = ["Order cancelled."];
+            if (out.courier_cancelled && out.courier_cancelled.length) done.push("Delhivery booking cancelled.");
+            if (out.restocked && out.restocked.length) done.push("Back in stock: " + out.restocked.join(", ") + ".");
+            if (out.emailed) done.push("Customer emailed.");
+            st.className = "modal-status success"; st.textContent = done.join(" ");
+            updateStats(); renderOrders();
+            if (document.getElementById("detail-panel").classList.contains("open")) openDetail(id);
+            setTimeout(closeCancel, 2500);
+        } catch (err) {
+            st.className = "modal-status error"; st.textContent = err.message;
             btn.disabled = false;
         }
     }

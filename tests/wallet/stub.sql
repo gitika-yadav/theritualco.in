@@ -45,3 +45,8 @@ create or replace function public.restock_item(p_product_id text, p_color text, 
 returns void language sql as $$ update public.inventory set stock = stock + p_qty, sold = sold - p_qty where product_id = p_product_id and color = p_color $$;
 create or replace function public.unrestock_item(p_product_id text, p_color text, p_qty integer)
 returns void language sql as $$ update public.inventory set stock = stock - p_qty, sold = sold + p_qty where product_id = p_product_id and color = p_color $$;
+create table if not exists public.event_inventory (
+  id uuid primary key default gen_random_uuid(), event_name text, product_id text, product_name text, color text,
+  qty_leased integer, qty_returned integer default 0, qty_damaged integer default 0, qty_missing integer default 0,
+  status text default 'out', date_out date, date_returned date, return_note text
+);
