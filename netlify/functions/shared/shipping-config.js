@@ -20,7 +20,7 @@ const PACKAGES = {
     "yoga-belt":         { weight_g: 250,  l: 20, w: 15, h: 5,  mrp: 499 },   // TODO measure
     "yoga-block":        { weight_g: 400,  l: 25, w: 16, h: 10, mrp: 999 },   // TODO measure
     "capsule-1kg":       { weight_g: 2300, l: 25, w: 15, h: 10, mrp: 2999 },  // TODO measure
-    "capsule-2kg":       { weight_g: 4400, l: 25, w: 15, h: 12, mrp: 3999 },  // TODO measure
+    "capsule-2kg":       { weight_g: 4000, l: 24, w: 11, h: 6,  mrp: 3999 },  // measured Dec 2026: 2 kg pair, 4 kg packed in 24×11×6
 };
 PACKAGES["capsule-dumbbell"] = PACKAGES["capsule-1kg"];
 
