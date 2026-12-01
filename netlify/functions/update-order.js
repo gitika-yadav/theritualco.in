@@ -27,7 +27,7 @@ exports.handler = async (event) => {
         return { statusCode: 401, body: "Unauthorized" };
     }
 
-    const { order_id, status, tracking_number, courier } = JSON.parse(event.body);
+    const { order_id, status, tracking_number, courier, reason, notify } = JSON.parse(event.body);
     if (!order_id || !status) return { statusCode: 400, body: "Missing order_id or status" };
 
     const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
@@ -48,12 +48,14 @@ exports.handler = async (event) => {
     //   delivered → shipped (undo) | rto
     //   rto → returned (parcel back with us: restocks once) | shipped (undo)
     //   returned → rto | shipped (undo: takes the restocked units back out)
+    //   to-ship → cancelled               (before it leaves: restocks, cancels any Delhivery booking)
     const TO_SHIP = ["paid", "cod_unpaid", "gifted"];
     const MOVES = {
         shipped:   [...TO_SHIP, "delivered", "rto", "returned"],
         delivered: ["shipped", "rto"],
         rto:       ["shipped", "delivered", "returned"],
         returned:  ["rto", "shipped"],
+        cancelled: [...TO_SHIP],
     };
     const prev = order.status;
     if (prev !== status && !(MOVES[status] || []).includes(prev)) {
@@ -71,6 +73,26 @@ exports.handler = async (event) => {
     if (status === "rto" && prev !== "returned") { updates.rto_at = now; updates.delivered_at = null; }
     if (prev === "returned" && status !== "returned") { updates.returned_at = null; }
     if (status === "returned") { updates.returned_at = now; if (!order.rto_at) updates.rto_at = now; }
+    if (status === "cancelled") {
+        updates.cancelled_at = now;
+        updates.cancel_reason = String(reason || "").replace(/[<>]/g, "").trim().slice(0, 200) || null;
+    }
+
+    // Cancelling an order that already has a Delhivery booking: cancel the
+    // booking first (every box), so nothing gets picked up. If Delhivery says
+    // no, the order is left as it is.
+    let courierCancelled = [];
+    if (status === "cancelled" && prev !== status && order.courier === "Delhivery" && order.tracking_number) {
+        const waybills = (order.shipment_boxes && order.shipment_boxes.length ? order.shipment_boxes : [order.tracking_number]).map(String);
+        const failed = [];
+        for (const wb of waybills) {
+            const ok = await cancelDelhivery(wb);
+            if (ok) courierCancelled.push(wb); else failed.push(wb);
+        }
+        if (failed.length) {
+            return { statusCode: 502, body: JSON.stringify({ error: `Delhivery wouldn't cancel AWB ${failed.join(", ")}${courierCancelled.length ? ` (cancelled: ${courierCancelled.join(", ")})` : ""}. The order was not cancelled. Cancel it in Delhivery One, then try again.` }) };
+        }
+    }
 
     // Units this order took from stock (kits expand to their parts; pre-orders never took stock).
     const stockParts = () => (order.items || []).filter(i => !i.is_preorder).flatMap(i =>
@@ -90,17 +112,18 @@ exports.handler = async (event) => {
 
     // Parcel is back with us → put the units back on the shelf (only once).
     let restocked = [];
-    if (isEventStock && status === "returned" && !order.restocked_at) {
+    const backToShelf = status === "returned" || status === "cancelled";
+    if (isEventStock && backToShelf && !order.restocked_at) {
         for (const r of await eventRows()) {
             const { error } = await supabase.from("event_inventory").update({
                 qty_returned: r.qty_leased, qty_damaged: 0, qty_missing: 0, status: "returned",
-                date_returned: now.slice(0, 10), return_note: "Parcel came back (RTO)",
+                date_returned: now.slice(0, 10), return_note: status === "cancelled" ? "Order cancelled before shipping" : "Parcel came back (RTO)",
             }).eq("id", r.id);
             if (error) console.error("[EVENT_POOL_RETURN_ERROR]", r.id, error.message);
             else restocked.push(`${r.product_name} ${r.color} ×${r.qty_leased} (event pool)`);
         }
         updates.restocked_at = now;
-    } else if (status === "returned" && !order.restocked_at) {
+    } else if (backToShelf && !order.restocked_at) {
         for (const part of stockParts()) {
             const { error } = await supabase.rpc("restock_item", { p_product_id: part.id, p_color: part.color, p_qty: part.qty });
             if (error) console.error("[RESTOCK_ERROR]", part, error.message);
@@ -139,8 +162,8 @@ exports.handler = async (event) => {
     // delivery just earned them some.
     if (status === "delivered") await emailEarnedCoins(supabase, order_id);
 
-    // GA4: an order that came back is refunded in analytics (once per order).
-    if ((status === "rto" || status === "returned") && order.channel !== "event" && order.channel !== "wholesale") {
+    // GA4: an order that came back or was cancelled is refunded in analytics (once per order).
+    if ((status === "rto" || status === "returned" || status === "cancelled") && order.channel !== "event" && order.channel !== "wholesale") {
         await trackRefund(supabase, order);
     }
 
@@ -187,5 +210,56 @@ exports.handler = async (event) => {
         }).catch(e => console.error("[SHIPPING_EMAIL_ERROR]", e.message));
     }
 
-    return { statusCode: 200, body: JSON.stringify({ success: true, restocked, unrestocked }) };
+    // Tell the customer their order is cancelled (only when asked to).
+    let emailed = false;
+    const custEmail = order.guest_email || order.customer_email;
+    if (status === "cancelled" && prev !== status && notify && custEmail && !isEventStock && order.payment_method !== "creator_gift") {
+        const name = (order.guest_name || order.customer_name || "there").split(" ")[0];
+        const paidOnline = ["online", "wallet"].includes(order.payment_method) || (order.amount_paid_paise || 0) > 0;
+        const itemRows = (order.items || []).map(i =>
+            `<tr><td style="color:#a09890;padding:4px 0;">${esc(i.product_name)}</td><td style="text-align:right;">${esc(i.color || "")} × ${i.quantity ?? i.qty ?? 1}</td></tr>`).join("");
+        await sendEmail({
+            to: custEmail,
+            subject: "Your order has been cancelled — The Ritual Co.",
+            html: `
+            <div style="font-family:Georgia,serif;max-width:560px;margin:0 auto;color:#3a3330;padding:40px 24px;">
+                <p style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#a09890;margin:0 0 32px;font-family:sans-serif;">The Ritual Co.</p>
+                <h1 style="font-size:24px;font-weight:400;margin:0 0 8px;">Your order has been cancelled.</h1>
+                <p style="font-size:15px;color:#7a6f68;line-height:1.7;margin:0 0 24px;">Hi ${esc(name)}, we've cancelled your order below before it was shipped.${paidOnline ? " Your refund is on its way to your original payment method and usually shows up within 5–7 working days." : ""}${Number(order.wallet_redeemed_paise) > 0 ? " Any coins you used are back in your account." : ""}</p>
+                <div style="border:0.5px solid #e8e2dc;border-radius:8px;padding:16px 20px;margin:0 0 20px;">
+                    <table style="width:100%;font-size:13px;border-collapse:collapse;font-family:sans-serif;">${itemRows}</table>
+                </div>
+                <p style="font-size:13px;color:#7a6f68;line-height:1.7;">Questions? Reply to this email or DM us on <a href="https://instagram.com/theritualco.in" style="color:#3a3330;">Instagram</a>.</p>
+                <hr style="border:none;border-top:1px solid #e8e2dc;margin:32px 0 20px;"/>
+                <p style="font-size:12px;color:#a09890;margin:0;">— Gitika & the Ritual Co. team</p>
+            </div>`,
+        }).then(() => { emailed = true; }).catch(e => console.error("[CANCEL_EMAIL_ERROR]", e.message));
+    }
+
+    return { statusCode: 200, body: JSON.stringify({ success: true, restocked, unrestocked, courier_cancelled: courierCancelled, emailed }) };
 };
+
+function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+// Cancel one Delhivery waybill. True when Delhivery accepted the cancellation.
+async function cancelDelhivery(waybill) {
+    const base = process.env.DELHIVERY_ENV === "staging" ? "https://staging-express.delhivery.com" : "https://track.delhivery.com";
+    try {
+        const res = await fetch(base + "/api/p/edit", {
+            method: "POST",
+            headers: { Authorization: `Token ${process.env.DELHIVERY_TOKEN}`, Accept: "application/json", "Content-Type": "application/json" },
+            body: JSON.stringify({ waybill: String(waybill), cancellation: "true" }),
+        });
+        const text = await res.text();
+        let data; try { data = JSON.parse(text); } catch { data = { raw: text }; }
+        const said = JSON.stringify(data).toLowerCase();
+        const ok = res.ok && (data.status === true || data.status === "true" || /cancel/.test(said)) && !/(error|fail|not allowed|cannot)/.test(said);
+        if (!ok) console.error("[DELHIVERY_CANCEL]", waybill, res.status, text.slice(0, 500));
+        return ok;
+    } catch (e) {
+        console.error("[DELHIVERY_CANCEL]", waybill, e.message);
+        return false;
+    }
+}
