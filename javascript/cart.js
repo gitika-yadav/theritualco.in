@@ -19,11 +19,37 @@ if (typeof Cart === "undefined") {
         // ── Google Analytics (GA4) ecommerce events ──
         // Sent from here so every Add to Cart / remove on any page is tracked
         // the same way, with the real price and variant.
+        // One name and id per product, matching the server-side purchase
+        // (netlify/functions/shared/ga4-items.js — a test keeps the two in sync).
+        const GA_ITEMS = {
+            "capsule-dumbbell":    ["capsule-dumbbell", "Capsule Dumbbells"],
+            "capsule-1kg":         ["capsule-dumbbell", "Capsule Dumbbells", "1 KG"],
+            "capsule-2kg":         ["capsule-dumbbell", "Capsule Dumbbells", "2 KG"],
+            "ankle-weights-2lb":   ["ankle-weights-2lb", "The Ritual Cuffs"],
+            "yoga-mat-5mm":        ["yoga-mat-5mm", "The Ritual Mat"],
+            "pilates-ball":        ["pilates-ball", "The Ritual Ball"],
+            "pilates-ring":        ["pilates-ring", "The Ritual Ring"],
+            "yoga-block":          ["yoga-block", "The Ritual Block"],
+            "yoga-belt":           ["yoga-belt", "The Ritual Belt"],
+            "grip-socks":          ["grip-socks", "The Ritual Grip Socks"],
+            "grip-socks-trio":     ["grip-socks-trio", "The Ritual Socks — The Trio"],
+            "pilates-starter-kit": ["pilates-starter-kit", "Pilates Starter Kit"],
+            "pilates-sculpt-kit":  ["pilates-sculpt-kit", "Pilates Sculpt Kit"],
+            "pilates-complete-kit":["pilates-complete-kit", "Pilates Complete Kit"],
+            "yoga-essentials-kit": ["yoga-essentials-kit", "Yoga Essentials Kit"],
+            "yoga-studio-kit":     ["yoga-studio-kit", "Yoga Studio Kit"],
+        };
+        const GA_KITS = ["pilates-starter-kit", "pilates-sculpt-kit", "pilates-complete-kit", "yoga-essentials-kit", "yoga-studio-kit"];
+        const GA_COLOUR = { black: "Onyx Black", cream: "Vanilla Cream", pink: "Strawberry Milk", coffee: "Oat Latte" };
         function gaItem(i, qty) {
+            const known = GA_ITEMS[i.id];
+            const colour = String(i.color || "").trim();
+            const variant = [GA_COLOUR[colour.toLowerCase()] || colour, i.weight || (known && known[2])].filter(Boolean).join(" / ");
             return {
-                item_id: i.id,
-                item_name: i.name,
-                item_variant: [i.color, i.weight].filter(Boolean).join(' / ') || undefined,
+                item_id: known ? known[0] : i.id,
+                item_name: known ? known[1] : String(i.name || i.id || "").replace(/\s*\(Pre-order[^)]*\)/i, ""),
+                item_variant: variant || undefined,
+                item_category: GA_KITS.includes(i.id) ? "Kit" : undefined,
                 price: Number(i.price) || 0,
                 quantity: qty != null ? qty : (i.qty || 1)
             };
@@ -193,7 +219,7 @@ function norm(key) {
         window.addEventListener("cart:updated", updateBadge);
         document.addEventListener("DOMContentLoaded", updateBadge);
 
-        return { get, add, remove, updateQty, clear, count, total, itemKey, getAvailable, getInCartQty, getRemaining, toast, trackViewCart };
+        return { get, add, remove, updateQty, clear, count, total, itemKey, getAvailable, getInCartQty, getRemaining, toast, trackViewCart, gaItem };
     })();
 
 } // end guard

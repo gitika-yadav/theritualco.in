@@ -353,17 +353,29 @@
             var slug = (href.match(/\/products\/([^./?#]+)/) || [])[1] || '';
             var name = card.querySelector('.product-card__name');
             var price = card.querySelector('.product-card__price');
-            return {
-                item_id: IDS[slug] || slug,
-                item_name: name ? name.textContent.trim() : slug,
-                price: price ? (parseInt(price.textContent.replace(/[^\d]/g, ''), 10) || undefined) : undefined,
-                item_list_name: 'All Products',
-                index: index
+            var line = {
+                id: IDS[slug] || slug,
+                name: name ? name.textContent.trim() : slug,
+                price: price ? (parseInt(price.textContent.replace(/[^\d]/g, ''), 10) || undefined) : undefined
             };
+            // Same item_id / item_name as add_to_cart and purchase (Cart.gaItem in cart.js)
+            var item = (window.Cart && Cart.gaItem) ? Cart.gaItem(line, 1)
+                : { item_id: line.id, item_name: line.name, price: line.price };
+            delete item.quantity;
+            if (!item.item_variant) delete item.item_variant;
+            if (!item.item_category) delete item.item_category;
+            item.item_list_name = 'All Products';
+            item.index = index;
+            return item;
         }
         var cards = Array.prototype.slice.call(document.querySelectorAll('.product-card'));
         if (typeof gtag !== 'function' || !cards.length) return;
-        gtag('event', 'view_item_list', { item_list_name: 'All Products', items: cards.map(itemFor) });
+        // cart.js (which holds the shared item names) loads async — wait for it, up to 3s
+        var tries = 0;
+        (function sendList() {
+            if (!(window.Cart && Cart.gaItem) && tries++ < 30) return setTimeout(sendList, 100);
+            gtag('event', 'view_item_list', { item_list_name: 'All Products', items: cards.map(itemFor) });
+        })();
         cards.forEach(function (card, i) {
             card.addEventListener('click', function (e) {
                 if (!e.target.closest('a')) return;

@@ -409,10 +409,7 @@
         gtag('event', 'begin_checkout', {
             currency: 'INR',
             value: Cart.total(),
-            items: Cart.get().items.map(i => ({
-                item_id: i.id, item_name: i.name, item_variant: i.weight,
-                price: i.price, quantity: i.qty
-            }))
+            items: Cart.get().items.map(i => Cart.gaItem(i))
         });
     }
     window.addEventListener("cart:updated", renderSummary);
@@ -577,20 +574,14 @@
             currency: 'INR',
             value: baseAmount,
             shipping_tier: 'Standard',
-            items: Cart.get().items.map(i => ({
-                item_id: i.id, item_name: i.name, item_variant: i.weight,
-                price: i.price, quantity: i.qty
-            }))
+            items: Cart.get().items.map(i => Cart.gaItem(i))
         });
 
         gtag('event', 'add_payment_info', {
             currency: 'INR',
             value: finalAmount,
             payment_type: method === 'cod' ? 'COD' : 'Online',
-            items: Cart.get().items.map(i => ({
-                item_id: i.id, item_name: i.name, item_variant: i.weight,
-                price: i.price, quantity: i.qty
-            }))
+            items: Cart.get().items.map(i => Cart.gaItem(i))
         });
 
         // Hashed email/phone/name/city for Meta matching (never sent in plain text)
@@ -656,10 +647,7 @@
                     content_ids: Cart.get().items.map(i => i.id),
                     num_items: Cart.count(),
                     payment_type: order.payment_method === 'wallet' ? 'Wallet' : 'COD',
-                    items: Cart.get().items.map(i => ({
-                        item_id: i.id, item_name: i.name, item_variant: i.weight,
-                        price: i.price, quantity: i.qty
-                    }))
+                    items: Cart.get().items.map(i => Cart.gaItem(i))
                 }));
                 Cart.clear();
                 localStorage.setItem('rc_last_order_amount', finalAmount);
@@ -717,10 +705,7 @@
                     content_ids: Cart.get().items.map(i => i.id),
                     num_items: Cart.count(),
                     payment_type: 'Wallet',
-                    items: Cart.get().items.map(i => ({
-                        item_id: i.id, item_name: i.name, item_variant: i.weight,
-                        price: i.price, quantity: i.qty
-                    }))
+                    items: Cart.get().items.map(i => Cart.gaItem(i))
                 }));
                 Cart.clear();
                 localStorage.setItem('rc_last_order_amount', order.amount || 0);
@@ -772,10 +757,7 @@
                         content_ids: Cart.get().items.map(i => i.id),
                         num_items: Cart.count(),
                         payment_type: 'Online',
-                        items: Cart.get().items.map(i => ({
-                            item_id: i.id, item_name: i.name, item_variant: i.weight,
-                            price: i.price, quantity: i.qty
-                        }))
+                        items: Cart.get().items.map(i => Cart.gaItem(i))
                     }));
                     Cart.clear();
                     localStorage.setItem('rc_last_order_amount', finalAmount);
