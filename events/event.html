@@ -49,6 +49,7 @@
     var params = new URLSearchParams(location.search);
     var invite = params.get("invite") || "";
     var EV = null;
+    var BOOKER = {}; // name / phone from the booking form, for Meta matching
 
     var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
     var rupees = function (n) { return "₹" + Number(n).toLocaleString("en-IN"); };
@@ -191,7 +192,10 @@
                     if (!res.ok) throw new Error(res.j.error || "Couldn't save that. Please try again.");
                     f.innerHTML = '<p class="ev-remind__t"><strong>Done 🤍</strong> We\'ll send you a WhatsApp reminder before ' + (EARLY_LEFT ? "the early bird ends." : "spots run out.") + '</p>';
                     try { gtag("event", "generate_lead", { event_category: "event", event_label: EV.slug }); } catch (x) {}
-                    try { if (window.trackMeta) window.trackMeta("Lead", { content_name: EV.title, content_category: "event" }); } catch (x) {}
+                    try {
+                        var who = window.setMetaUser ? window.setMetaUser({ phone: phone, name: f.rname.value.trim() }) : Promise.resolve();
+                        who.then(function () { if (window.trackMeta) window.trackMeta("Lead", { content_name: EV.title, content_category: "event" }); });
+                    } catch (x) {}
                 })
                 .catch(function (e) { btn.disabled = false; note.textContent = e.message; note.style.color = "#b4563a"; });
         });
@@ -255,12 +259,16 @@
     }
 
     function done(e, email, qty, ref, paid) {
-        // Meta: a booking is a CompleteRegistration (kept separate from shop Purchases).
+        // Meta: a booking is a CompleteRegistration (kept separate from shop Purchases),
+        // sent with the guest's hashed email / phone / name so Meta can match it.
         try {
-            if (window.trackMeta) window.trackMeta("CompleteRegistration", {
-                content_name: e.title, content_category: "event", content_ids: ["event-" + e.slug],
-                value: paid || 0, currency: "INR", num_items: qty || 1
-            }, ref ? "evt_" + ref : undefined);
+            var who = window.setMetaUser ? window.setMetaUser({ email: email, phone: BOOKER.phone, name: BOOKER.name }) : Promise.resolve();
+            who.then(function () {
+                if (window.trackMeta) window.trackMeta("CompleteRegistration", {
+                    content_name: e.title, content_category: "event", content_ids: ["event-" + e.slug],
+                    value: paid || 0, currency: "INR", num_items: qty || 1
+                }, ref ? "evt_" + ref : undefined);
+            });
         } catch (x) {}
         document.getElementById("ev-book").innerHTML = '<div class="ev-done"><h2>You\'re in.</h2>' +
             '<p>We\'ve sent the details to <strong>' + esc(email) + '</strong>. See you on ' + esc(dateStr(e.starts_at)) + '.</p>' +
@@ -285,6 +293,7 @@
         if (!data.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email) || data.phone.replace(/\D/g, "").length < 10) {
             err.textContent = "Please fill in your name, a valid email and phone number."; return;
         }
+        BOOKER = { name: data.name, phone: data.phone };
         err.textContent = ""; btn.disabled = true; var label = btn.textContent; btn.textContent = "One moment…";
         var reset = function (msg) { btn.disabled = false; btn.textContent = label; if (msg) err.textContent = msg; };
 

@@ -78,9 +78,9 @@
             t.src=v;s=b.getElementsByTagName(e)[0];
             s.parentNode.insertBefore(t,s)}(window, document,'script',
             'https://connect.facebook.net/en_US/fbevents.js');
-        fbq('init', PIXEL_ID);
-        fbq('track', 'PageView');
     }
+    // PageView is sent below, once, after fbq('init') has the hashed matching data —
+    // a PageView sent before that reaches Meta with no customer information.
 
     // ── Advanced matching (raises Event Match Quality) ──
     // A first-party visitor id (external_id) for everyone, plus the shopper's
@@ -138,17 +138,40 @@
             return am;
         });
     };
-    window.metaUserData().then(applyAM).catch(function () {});
 
-    // Add to cart and Initiate checkout also go to our server (Conversions API)
+    // Click id: on the first page after an ad click the _fbc cookie may not exist
+    // yet, so build it from ?fbclid= (Meta's documented format) and keep it 90 days.
+    function clickId() {
+        var c = readCookie('_fbc');
+        if (c) return c;
+        var m = /[?&]fbclid=([^&#]+)/.exec(location.search);
+        if (!m) return '';
+        c = 'fb.1.' + Date.now() + '.' + decodeURIComponent(m[1]);
+        try { document.cookie = '_fbc=' + c + '; path=/; max-age=7776000; SameSite=Lax'; } catch (e) {}
+        return c;
+    }
+    clickId();
+
+    // Every Meta event waits for this: Pixel initialised with the visitor's hashed
+    // data (visitor id, country, and email/phone/name once we know them).
+    var ready = window.metaUserData().then(applyAM).catch(function () { applyAM({}); });
+    window.metaReady = ready;
+    ready.then(function () {
+        try { window.trackMeta('PageView', {}); } catch (e) {}
+    });
+
+    // Add to cart, Initiate checkout, Lead and Complete registration also go to our server (Conversions API)
     // with the same event id, so Meta counts each once and can match it even
     // when the browser Pixel is blocked.
-    var SERVER_EVENTS = { AddToCart: 1, InitiateCheckout: 1 };
+    // Page views and product views stay browser-only (no extra Netlify function
+    // calls); they still carry the hashed matching data set in fbq('init').
+    var SERVER_EVENTS = { AddToCart: 1, InitiateCheckout: 1, Lead: 1, CompleteRegistration: 1 };
+    function wantServerCopy(event) { return !!SERVER_EVENTS[event]; }
     function sendServerEvent(event, params, eventId) {
         window.metaUserData().then(function (am) {
             var payload = JSON.stringify({
                 event: event, event_id: eventId, params: params || {}, user: am,
-                fbp: readCookie('_fbp'), fbc: readCookie('_fbc'),
+                fbp: readCookie('_fbp'), fbc: clickId(),
                 source_url: location.origin + location.pathname
             });
             var url = '/.netlify/functions/meta-event';
@@ -177,10 +200,13 @@
                 });
                 params.content_type = 'product_group';
             }
-            if (!eventId && SERVER_EVENTS[event]) eventId = event + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-            if (eventId) fbq('track', event, params || {}, { eventID: String(eventId) });
-            else fbq('track', event, params || {});
-            if (SERVER_EVENTS[event]) sendServerEvent(event, params, String(eventId));
+            if (!eventId && (SERVER_EVENTS[event] || event === 'PageView')) eventId = event + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+            // Wait until the Pixel is initialised with the hashed matching data.
+            ready.then(function () {
+                if (eventId) fbq('track', event, params || {}, { eventID: String(eventId) });
+                else fbq('track', event, params || {});
+                if (wantServerCopy(event)) sendServerEvent(event, params, String(eventId));
+            });
         } catch (e) { /* tracking must never break the page */ }
     };
 

@@ -184,6 +184,8 @@
             e.preventDefault();
             const hp = form.querySelector('input[name="company"]');
             if (hp && hp.value.trim() !== "") return;
+            // Hashed email + name for Meta matching on this visitor's later visits
+            try { if (window.setMetaUser) window.setMetaUser({ email: form.email.value.trim(), name: form.name.value.trim() }); } catch (x) {}
 
             submit.disabled = true;
             submit.textContent = "Sending…";
