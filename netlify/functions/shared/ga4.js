@@ -6,7 +6,7 @@
 const MEASUREMENT_ID = "G-D366Q7R3XB";
 const PROD_HOSTS = ["theritualco.in", "www.theritualco.in"];
 
-const COLOUR = { black: "Onyx Black", cream: "Vanilla Cream", pink: "Strawberry Milk", coffee: "Oat Latte" };
+const { gaItem } = require("./ga4-items");
 
 function isProdHost(event) {
     const h = String((event && event.headers && (event.headers.host || event.headers.Host)) || "").toLowerCase();
@@ -21,13 +21,9 @@ function transactionId(order) {
 }
 
 function items(order) {
-    return (order.items || []).map((i) => ({
-        item_id: i.product_id,
-        item_name: String(i.product_name || "").replace(/\s*\(Pre-order[^)]*\)/i, ""),
-        item_variant: COLOUR[String(i.color || "").toLowerCase()] || i.color || undefined,
-        item_category: i.is_kit ? "Kit" : undefined,
-        price: (i.unit_paise || 0) / 100,
-        quantity: i.quantity || i.qty || 1,
+    return (order.items || []).map((i) => gaItem({
+        id: i.product_id, name: i.product_name, color: i.color, weight: i.weight,
+        price: (i.unit_paise || 0) / 100, qty: i.quantity || i.qty || 1,
     }));
 }
 
@@ -76,4 +72,4 @@ async function trackRefund(supabase, order) {
     if (ok) await supabase.from("orders").update({ ga_refund_sent_at: new Date().toISOString() }).eq("id", order.id);
 }
 
-module.exports = { isProdHost, trackPurchase, trackRefund, transactionId };
+module.exports = { isProdHost, trackPurchase, trackRefund, transactionId, items };
