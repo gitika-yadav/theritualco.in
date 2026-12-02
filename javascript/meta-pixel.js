@@ -140,10 +140,10 @@
     };
     window.metaUserData().then(applyAM).catch(function () {});
 
-    // Add to cart and Initiate checkout also go to our server (Conversions API)
+    // Add to cart, Initiate checkout, Lead and Complete registration also go to our server (Conversions API)
     // with the same event id, so Meta counts each once and can match it even
     // when the browser Pixel is blocked.
-    var SERVER_EVENTS = { AddToCart: 1, InitiateCheckout: 1 };
+    var SERVER_EVENTS = { AddToCart: 1, InitiateCheckout: 1, Lead: 1, CompleteRegistration: 1 };
     function sendServerEvent(event, params, eventId) {
         window.metaUserData().then(function (am) {
             var payload = JSON.stringify({

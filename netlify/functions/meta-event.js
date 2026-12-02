@@ -1,12 +1,12 @@
 // netlify/functions/meta-event.js
-// Server copy of the browser's AddToCart / InitiateCheckout Pixel events, sent
+// Server copy of the browser's AddToCart / InitiateCheckout / Lead / CompleteRegistration Pixel events, sent
 // to Meta's Conversions API with the same event_id (Meta keeps one). Called by
 // trackMeta() in /javascript/meta-pixel.js. Only hashed user data is accepted.
 
 const { sendBrowserEvent, CATALOG_ID_ALIASES } = require("./shared/meta-capi");
 const { isProdHost } = require("./shared/ga4");
 
-const ALLOWED = new Set(["AddToCart", "InitiateCheckout"]);
+const ALLOWED = new Set(["AddToCart", "InitiateCheckout", "Lead", "CompleteRegistration"]);
 
 exports.handler = async (event) => {
     if (event.httpMethod !== "POST") return { statusCode: 405, body: "Method Not Allowed" };
@@ -24,10 +24,13 @@ exports.handler = async (event) => {
     const custom = {
         currency: "INR",
         value: Math.max(0, Math.min(1e6, Number(p.value) || 0)),
-        content_ids: ids.map(id => CATALOG_ID_ALIASES[id] || id),
-        content_type: "product_group",
     };
+    if (ids.length) {
+        custom.content_ids = ids.map(id => CATALOG_ID_ALIASES[id] || id);
+        custom.content_type = "product_group";
+    }
     if (p.content_name) custom.content_name = String(p.content_name).slice(0, 120);
+    if (p.content_category) custom.content_category = String(p.content_category).slice(0, 60);
     if (p.num_items) custom.num_items = Math.max(1, Math.min(500, parseInt(p.num_items) || 1));
 
     const clip = v => (typeof v === "string" ? v.slice(0, 200) : undefined);

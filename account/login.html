@@ -299,6 +299,7 @@
             btn.disabled = false; btn.textContent = "Sign in";
         } else {
             if (typeof gtag === "function") gtag("event", "login", { method: "email" });
+            try { if (window.setMetaUser) await Promise.race([window.setMetaUser({ email }), new Promise(r => setTimeout(r, 400))]); } catch (e) {}
             // Redirect to orders or wherever they came from
             const next = new URLSearchParams(window.location.search).get("next") || "/account/orders.html";
             window.location.href = next;
@@ -322,6 +323,11 @@
             btn.disabled = false; btn.textContent = "Create account";
         } else {
             if (typeof gtag === "function") gtag("event", "sign_up", { method: "email" });
+            // Meta: a real sign-up is the Lead (hashed email + name, so Meta can match it)
+            try {
+                const meta = window.setMetaUser ? window.setMetaUser({ email, name }) : Promise.resolve();
+                meta.then(() => { if (window.trackMeta) window.trackMeta("Lead", { content_name: "account_signup" }); });
+            } catch (e) {}
             showSuccess("Account created! Check your email to verify, then sign in.");
             btn.disabled = false; btn.textContent = "Create account";
             switchTab("login");
@@ -362,9 +368,6 @@
     fetch("/partials/footer.html").then(r=>r.text()).then(html=>{
         document.getElementById("footer-placeholder").innerHTML = html;
     });
-</script>
-<script>
-    fbq('track', 'Lead');
 </script>
 </body>
 </html>
