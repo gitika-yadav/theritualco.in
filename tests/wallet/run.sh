@@ -36,3 +36,4 @@ echo "ALL WALLET DATABASE TESTS PASSED"
 export WALLET_PSQL="[\"$PG_BIN/psql\",\"-h\",\"$DIR\",\"-p\",\"$PORT\",\"-U\",\"postgres\",\"-d\",\"postgres\",\"-X\",\"-q\"]"
 cd "$ROOT" && node --test --test-reporter=spec tests/wallet/functions.test.js tests/wallet/cancel.test.js tests/wallet/checkout-browser.test.js tests/wallet/admin-cancel-browser.test.js
 node tests/ga4/items.test.js
+node tests/ga4/utm.test.js
