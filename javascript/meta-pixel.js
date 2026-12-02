@@ -163,14 +163,10 @@
     // Add to cart, Initiate checkout, Lead and Complete registration also go to our server (Conversions API)
     // with the same event id, so Meta counts each once and can match it even
     // when the browser Pixel is blocked.
-    var SERVER_EVENTS = { AddToCart: 1, InitiateCheckout: 1, Lead: 1, CompleteRegistration: 1, ViewContent: 1, PageView: 1 };
-    // PageView goes to the server only for visitors who came from a Meta ad (they
-    // have a click id) — that's the traffic Meta needs to match, and it keeps
-    // function calls low.
-    function wantServerCopy(event) {
-        if (!SERVER_EVENTS[event]) return false;
-        return event !== 'PageView' || !!clickId();
-    }
+    // Page views and product views stay browser-only (no extra Netlify function
+    // calls); they still carry the hashed matching data set in fbq('init').
+    var SERVER_EVENTS = { AddToCart: 1, InitiateCheckout: 1, Lead: 1, CompleteRegistration: 1 };
+    function wantServerCopy(event) { return !!SERVER_EVENTS[event]; }
     function sendServerEvent(event, params, eventId) {
         window.metaUserData().then(function (am) {
             var payload = JSON.stringify({
@@ -204,7 +200,7 @@
                 });
                 params.content_type = 'product_group';
             }
-            if (!eventId && SERVER_EVENTS[event]) eventId = event + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+            if (!eventId && (SERVER_EVENTS[event] || event === 'PageView')) eventId = event + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
             // Wait until the Pixel is initialised with the hashed matching data.
             ready.then(function () {
                 if (eventId) fbq('track', event, params || {}, { eventID: String(eventId) });

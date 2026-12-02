@@ -1,7 +1,7 @@
 // meta-pixel.js: the Pixel is initialised with hashed matching data BEFORE the
 // first PageView, every event waits for that, the click id is kept from
-// ?fbclid=, and server copies go out for ViewContent (always) and PageView
-// (Meta ad visitors only). Run: node tests/meta/pixel.test.js
+// ?fbclid=, and page/product views make no server (Netlify function) calls.
+// Run: node tests/meta/pixel.test.js
 const fs = require("fs");
 const path = require("path");
 const assert = require("assert");
@@ -52,34 +52,25 @@ function page(url, { stored, html } = {}) {
         assert.strictEqual(init[2].ph, sha("919876543210"));
     });
 
-    await check("ad visitor: _fbc built from fbclid, PageView copied to the server", async () => {
+    await check("ad visitor: _fbc built from fbclid and used on later server events", async () => {
         const { w, sent } = page("https://theritualco.in/products/the-ritual-cuffs?fbclid=AbC123&utm_source=ig");
         assert.match(w.document.cookie, /_fbc=fb\.1\.\d+\.AbC123/);
+        w.trackMeta("AddToCart", { content_ids: ["ankle-weights-2lb"], value: 3499, currency: "INR" });
         await tick();
-        const s = await sent();
-        const pv = s.find((x) => x.event === "PageView");
-        assert.ok(pv, "server PageView");
-        assert.match(pv.fbc, /^fb\.1\.\d+\.AbC123$/);
-        assert.match(pv.user.external_id, /^[0-9a-f]{64}$/);
+        const atc = (await sent()).find((x) => x.event === "AddToCart");
+        assert.match(atc.fbc, /^fb\.1\.\d+\.AbC123$/);
+        assert.match(atc.user.external_id, /^[0-9a-f]{64}$/);
     });
 
-    await check("organic visitor: no server PageView", async () => {
-        const { sent } = page("https://theritualco.in/about");
-        await tick();
-        assert.strictEqual((await sent()).filter((x) => x.event === "PageView").length, 0);
-    });
-
-    await check("ViewContent waits for init and is copied to the server with the same id", async () => {
-        const { w, calls, sent } = page("https://theritualco.in/products/the-ritual-ring");
+    await check("page views and product views make no server calls", async () => {
+        const { w, calls, sent } = page("https://theritualco.in/products/the-ritual-ring?fbclid=x1");
         w.trackMeta("ViewContent", { content_ids: ["pilates-ring"], value: 1499, currency: "INR" });
         assert.ok(!calls().some((x) => x[1] === "ViewContent"), "not sent before init");
         await tick();
-        const vc = calls().find((x) => x[1] === "ViewContent");
         const init = calls().findIndex((x) => x[0] === "init");
-        assert.ok(calls().findIndex((x) => x[1] === "ViewContent") > init);
-        const srv = (await sent()).find((x) => x.event === "ViewContent");
-        assert.strictEqual(srv.event_id, vc[3].eventID);
-        assert.deepStrictEqual(srv.params.content_ids, ["pilates-ring"]);
+        assert.ok(calls().findIndex((x) => x[1] === "ViewContent") > init, "ViewContent after init");
+        assert.ok(calls().findIndex((x) => x[1] === "PageView") > init, "PageView after init");
+        assert.strictEqual((await sent()).length, 0);
     });
 
     await check("staff mode sends nothing", async () => {
