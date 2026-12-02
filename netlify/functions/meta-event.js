@@ -1,12 +1,13 @@
 // netlify/functions/meta-event.js
-// Server copy of the browser's AddToCart / InitiateCheckout / Lead / CompleteRegistration Pixel events, sent
+// Server copy of the browser's Pixel events (PageView, ViewContent, AddToCart,
+// InitiateCheckout, Lead, CompleteRegistration), sent
 // to Meta's Conversions API with the same event_id (Meta keeps one). Called by
 // trackMeta() in /javascript/meta-pixel.js. Only hashed user data is accepted.
 
 const { sendBrowserEvent, CATALOG_ID_ALIASES } = require("./shared/meta-capi");
 const { isProdHost } = require("./shared/ga4");
 
-const ALLOWED = new Set(["AddToCart", "InitiateCheckout", "Lead", "CompleteRegistration"]);
+const ALLOWED = new Set(["AddToCart", "InitiateCheckout", "Lead", "CompleteRegistration", "ViewContent", "PageView"]);
 
 exports.handler = async (event) => {
     if (event.httpMethod !== "POST") return { statusCode: 405, body: "Method Not Allowed" };
@@ -33,6 +34,7 @@ exports.handler = async (event) => {
     if (p.content_category) custom.content_category = String(p.content_category).slice(0, 60);
     if (p.num_items) custom.num_items = Math.max(1, Math.min(500, parseInt(p.num_items) || 1));
 
+    if (name === "PageView") { for (const k of Object.keys(custom)) delete custom[k]; } // a page view has no value or products
     const clip = v => (typeof v === "string" ? v.slice(0, 200) : undefined);
     const src = clip(b.source_url);
     await sendBrowserEvent({

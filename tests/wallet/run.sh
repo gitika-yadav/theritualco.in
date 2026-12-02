@@ -38,3 +38,4 @@ cd "$ROOT" && node --test --test-reporter=spec tests/wallet/functions.test.js te
 node tests/ga4/items.test.js
 node tests/ga4/utm.test.js
 node tests/meta/emq.test.js
+node tests/meta/pixel.test.js

@@ -76,7 +76,7 @@ const post = (body) => handler({ httpMethod: "POST", headers, body: JSON.stringi
 
     await check("browser sends Lead and CompleteRegistration to the server too", async () => {
         const js = fs.readFileSync(path.join(root, "javascript/meta-pixel.js"), "utf8");
-        assert.ok(/SERVER_EVENTS = \{ AddToCart: 1, InitiateCheckout: 1, Lead: 1, CompleteRegistration: 1 \}/.test(js));
+        assert.ok(/SERVER_EVENTS = \{[^}]*Lead: 1, CompleteRegistration: 1/.test(js));
     });
 
     console.log(`\n${n} checks passed`);
