@@ -1048,7 +1048,7 @@
     </div>` : ""}
     ${TO_SHIP_STATUSES.includes(o.status) ? `<button class="btn-primary" style="width:100%;margin-top:8px;" onclick="openDelhivery('${o.id}')">Ship via Delhivery</button>
     <button class="btn-outline" style="width:100%;margin-top:8px;" onclick="openShip('${o.id}')">Mark as shipped (other courier)</button>
-    <button class="btn-outline" style="width:100%;margin-top:8px;color:#a32d2d;border-color:#f5c6c6;" onclick="openCancel('${o.id}')">Cancel order</button>` : ""}
+    <button class="btn-outline owner-only" style="width:100%;margin-top:8px;color:#a32d2d;border-color:#f5c6c6;" onclick="openCancel('${o.id}')">Cancel order</button>` : ""}
     ${o.status === "cancelled" ? `<p style="font-size:12px;color:#a09890;margin-top:10px;">Cancelled${o.cancelled_at ? " on " + new Date(o.cancelled_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : ""}${o.cancel_reason ? " · " + escHtml(o.cancel_reason) : ""}. ${o.restocked_at ? "Items were put back in stock." : ""}</p>` : ""}
     ${statusFixButtons(o)}
   `;

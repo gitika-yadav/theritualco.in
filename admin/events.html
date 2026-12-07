@@ -82,6 +82,8 @@
         details.addg{background:#faf8f5;border-radius:8px;padding:12px 14px;margin-bottom:16px;}
         details.addg summary{cursor:pointer;font-size:13px;font-weight:500;}
         @media(max-width:760px){.f3,.f2{grid-column:span 6;}.hide-m{display:none;}.main{padding:16px;}}
+        /* Staff login: no revenue, no refunds */
+        body.is-staff .owner-only{display:none!important;}
     </style>
 </head>
 <body>
@@ -108,7 +110,7 @@
         </div>
         <div class="card">
             <table>
-                <thead><tr><th>Event</th><th class="hide-m">When</th><th>Type</th><th>Booked</th><th class="hide-m">Revenue</th><th>Status</th><th></th></tr></thead>
+                <thead><tr><th>Event</th><th class="hide-m">When</th><th>Type</th><th>Booked</th><th class="hide-m owner-only">Revenue</th><th>Status</th><th></th></tr></thead>
                 <tbody id="ev-tbody"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody>
             </table>
         </div>
@@ -170,6 +172,9 @@
 
 <script>
     let SESSION_TOKEN = null, EVENTS = [], EDIT_ID = null, GUEST_EVENT = null, BOOKINGS = [];
+    // Staff tokens look like "<expires>.staff.<sig>"; the server hides revenue and refuses refunds for them.
+    const isPaid = b => (b.amount_paise || 0) > 0 || !!b.paid;
+    function applyRole() { document.body.classList.toggle("is-staff", (SESSION_TOKEN || "").split(".")[1] === "staff"); }
     const SITE = location.origin;
     const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     const rupees = n => "₹" + Number(n || 0).toLocaleString("en-IN");
@@ -199,6 +204,7 @@
     }
     function logout() { sessionStorage.removeItem("rc_admin_token"); location.reload(); }
     function start() {
+        applyRole();
         document.getElementById("lock").style.display = "none";
         document.getElementById("app").style.display = "block";
         load();
@@ -230,7 +236,7 @@
               <td class="hide-m">${esc(when(e.starts_at))}${past ? ' <span class="t-sub">(past)</span>' : ""}</td>
               <td>${type}</td>
               <td>${e.stats.tickets} / ${e.capacity}${e.stats.checked_in ? ` <span class="t-sub">· ${e.stats.checked_in} in</span>` : ""}<div class="bar"><span style="width:${pct}%"></span></div></td>
-              <td class="hide-m">${e.stats.revenue ? rupees(e.stats.revenue) : "—"}</td>
+              <td class="hide-m owner-only">${e.stats.revenue ? rupees(e.stats.revenue) : "—"}</td>
               <td><span class="pill pill-${e.status}">${e.status}</span></td>
               <td><div class="actions">
                 <button class="btn btn-dark" onclick="openGuests('${e.id}')">Guests</button>
@@ -306,12 +312,12 @@
     function renderGuests() {
         const e = GUEST_EVENT, conf = BOOKINGS.filter(b => b.status === "confirmed");
         const tickets = conf.reduce((n, b) => n + b.qty, 0), inn = conf.filter(b => b.checked_in_at).reduce((n, b) => n + b.qty, 0);
-        const revenue = conf.reduce((n, b) => n + b.amount_paise, 0) / 100;
+        const revenue = conf.reduce((n, b) => n + (b.amount_paise || 0), 0) / 100;
         document.getElementById("g-body").innerHTML = `
           <div class="stats">
             <div class="stat"><b>${tickets} / ${e.capacity}</b><span>spots booked</span></div>
             <div class="stat"><b>${inn}</b><span>checked in</span></div>
-            <div class="stat"><b>${revenue ? rupees(revenue) : "—"}</b><span>revenue</span></div>
+            <div class="stat owner-only"><b>${revenue ? rupees(revenue) : "—"}</b><span>revenue</span></div>
           </div>
           <div class="linkbox"><input readonly value="${esc(linkFor(e))}" onclick="this.select()"/><button class="btn" onclick="copyLink('${e.id}', this)">Copy</button></div>
           <details class="addg"><summary>+ Add a guest yourself ${e.access === "invite" ? "(creators, friends)" : ""}</summary>
@@ -366,13 +372,13 @@
         return `<tr>
           <td><div class="t-title">${esc(b.name)}${b.qty > 1 ? ` <span class="t-sub">× ${b.qty}</span>` : ""}</div>
               <div class="muted">${esc(b.email)}${b.phone ? " · " + esc(b.phone) : ""}${b.instagram ? " · @" + esc(b.instagram) : ""}</div>
-              <div class="muted">${b.amount_paise ? rupees(b.amount_paise / 100) + " paid" : (b.source === "admin" ? "added by you" : b.source === "invite" ? "invite" : "free RSVP")}</div></td>
+              <div class="muted">${b.amount_paise ? rupees(b.amount_paise / 100) + " paid" : b.paid ? "paid" : (b.source === "admin" ? "added by you" : b.source === "invite" ? "invite" : "free RSVP")}</div></td>
           <td>${confirmed ? "" : `<span class="pill pill-${b.status === "refunded" ? "refunded" : "cancelled2"}">${b.status}</span>`}</td>
           <td style="text-align:right;"><div class="actions" style="justify-content:flex-end;">
             ${confirmed ? (b.checked_in_at
                 ? `<button class="btn" onclick="checkin('${b.id}', true)"><span class="checked">✓ In</span></button>`
                 : `<button class="btn btn-dark" onclick="checkin('${b.id}')">Check in</button>`) : ""}
-            ${confirmed ? `<button class="btn btn-red" onclick="cancelBooking('${b.id}')">${b.amount_paise ? "Refund" : "Remove"}</button>` : ""}
+            ${confirmed ? `<button class="btn btn-red${isPaid(b) ? " owner-only" : ""}" onclick="cancelBooking('${b.id}')">${isPaid(b) ? "Refund" : "Remove"}</button>` : ""}
           </div></td></tr>`;
     }
     async function checkin(id, undo) {
@@ -381,7 +387,7 @@
     }
     async function cancelBooking(id) {
         const b = BOOKINGS.find(x => x.id === id);
-        const paid = b.amount_paise > 0;
+        const paid = isPaid(b);
         if (!confirm(paid ? `Cancel ${b.name}'s booking and refund ${rupees(b.amount_paise / 100)}? They'll get an email.` : `Remove ${b.name} from the guest list? They'll get an email.`)) return;
         try {
             await api({ action: "cancel", booking_id: id });
@@ -411,7 +417,7 @@
     function downloadCsv() {
         const cols = ["name", "email", "phone", "instagram", "qty", "paid", "status", "source", "checked_in", "booked_at"];
         const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-        const rows = BOOKINGS.map(b => [b.name, b.email, b.phone, b.instagram ? "@" + b.instagram : "", b.qty, b.amount_paise / 100, b.status, b.source,
+        const rows = BOOKINGS.map(b => [b.name, b.email, b.phone, b.instagram ? "@" + b.instagram : "", b.qty, b.amount_paise == null ? (b.paid ? "yes" : "") : b.amount_paise / 100, b.status, b.source,
             b.checked_in_at ? "yes" : "", new Date(b.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })].map(q).join(","));
         const blob = new Blob([[cols.join(","), ...rows].join("\n")], { type: "text/csv" });
         const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = GUEST_EVENT.slug + "-guests.csv"; a.click();
