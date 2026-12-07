@@ -427,13 +427,18 @@
         }
     }
 
+    // Not sales: creator gifts, event-pool shipments and gifts handed out at events.
+    const NON_SALE = ["creator_gift", "event_stock", "event_gift"];
+    const isSale = o => !NON_SALE.includes(o.payment_method);
+
     function updateStats() {
-        const total = allOrders.length;
+        const sales = allOrders.filter(isSale);
+        const total = sales.length;
         const PAID_STATUSES = ["paid", "shipped", "delivered"];
-        const paidOrders = allOrders.filter(o => PAID_STATUSES.includes(o.status));
+        const paidOrders = sales.filter(o => PAID_STATUSES.includes(o.status));
         const revenue = paidOrders.reduce((sum, o) => sum + (o.amount_paise || 0), 0) / 100;
         const toShip = allOrders.filter(o => TO_SHIP_STATUSES.includes(o.status)).length;
-        const shipped = allOrders.filter(o => o.status === "shipped" || o.status === "delivered").length;
+        const shipped = sales.filter(o => o.status === "shipped" || o.status === "delivered").length;
         document.getElementById("s-total").textContent = total;
         document.getElementById("s-revenue").textContent = "₹" + revenue.toLocaleString("en-IN");
         document.getElementById("s-revenue-sub").textContent = `avg ₹${paidOrders.length ? Math.round(revenue / paidOrders.length).toLocaleString("en-IN") : 0}`;
@@ -456,7 +461,7 @@
         let received = 0, toCome = 0, owing = 0;
         for (const o of allOrders) {
             if (pick && ymIST(o.created_at) !== pick) continue;
-            if (NO_MONEY.includes(o.status) || o.payment_method === "creator_gift" || o.payment_method === "event_stock") continue;
+            if (NO_MONEY.includes(o.status) || !isSale(o)) continue;
             const amt = o.amount_paise || 0;
             let paid;
             if (o.payment_method === "cod" && o.status === "delivered") paid = amt; // advance + cash collected
@@ -536,7 +541,7 @@
         e && e.stopPropagation();
         shipOrderId = id;
         const order = allOrders.find(o => o.id === id);
-        const codNote = order.status === "cod_unpaid" ? " · COD — confirm cash collected before shipping" : order.payment_method === "event_stock" ? " · Event stock (from the event pool)" : order.status === "gifted" ? " · Gift order" : "";
+        const codNote = order.status === "cod_unpaid" ? " · COD — confirm cash collected before shipping" : order.payment_method === "event_stock" ? " · Event stock (from the event pool)" : order.payment_method === "event_gift" ? " · Gifted at an event (not a sale)" : order.status === "gifted" ? " · Gift order" : "";
         document.getElementById("ship-modal-sub").textContent =
             `${order.guest_name || "Customer"} · ${itemsSummary(order.items)} · ₹${((order.amount_paise||0)/100).toLocaleString("en-IN")}${codNote}`;
         document.getElementById("ship-tracking").value = "";
@@ -1092,7 +1097,7 @@
         if (o.status === "cod_unpaid") notes.push("COD: nothing was paid, so there's nothing to refund.");
         document.getElementById("cancel-notes").innerHTML = notes.join("<br>");
         const notify = document.getElementById("cancel-notify");
-        const canEmail = !!(o.guest_email || o.customer_email) && o.payment_method !== "creator_gift" && o.payment_method !== "event_stock";
+        const canEmail = !!(o.guest_email || o.customer_email) && isSale(o);
         notify.checked = canEmail; notify.disabled = !canEmail;
         document.getElementById("cancel-status").textContent = "";
         document.getElementById("cancel-status").className = "modal-status";
