@@ -306,6 +306,10 @@ body.tr-product-page .price-note strong {
     color: var(--ink);
     font-weight: 500;
 }
+body.tr-product-page .price-note.emi-note {
+    display: block;
+    margin-top: 6px;
+}
 
 /* ── CTAs ── */
 body.tr-product-page .btn-primary {

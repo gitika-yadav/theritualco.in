@@ -232,7 +232,19 @@ window.cartTrustHTML = function (cart) {
     var items = ["Free shipping", "Cash on delivery", "7-day damage returns",
                  "Dispatched within 24 hours"];
     var dot = '<span style="width:4px;height:4px;border-radius:50%;background:#c8b8a6;flex-shrink:0;"></span>';
+    var total = (cart && cart.items || []).reduce(function (s, i) { return s + (Number(i.price) || 0) * (Number(i.qty) || 1); }, 0);
+    var emi = total >= window.EMI_NOTE.min
+        ? '<p class="cart-emi" style="margin:-8px 0 16px;font-size:12px;line-height:1.45;color:#5c524c;">' + window.EMI_NOTE.text + '</p>'
+        : '';
     return '<div class="cart-trust" style="display:flex;flex-wrap:wrap;gap:6px 16px;margin:2px 0 16px;font-size:11px;letter-spacing:.03em;line-height:1.4;color:#8a7f76;">' +
         items.map(function (t) { return '<span style="display:flex;align-items:center;gap:6px;">' + dot + t + '</span>'; }).join("") +
-        '</div>';
+        '</div>' + emi;
+};
+
+// Credit card EMI is switched on in Razorpay for Axis, ICICI, IDFC, Kotak, Amex and other banks
+// (HDFC and SBI card EMI and Pay Later are not). Banks set their own EMI minimums, so the line only
+// shows from ₹5,000. Change the text here if more banks or Pay Later are switched on.
+window.EMI_NOTE = {
+    min: 5000,
+    text: "Pay in monthly instalments: credit card EMI on Axis, ICICI, Kotak, Amex &amp; more at checkout."
 };
