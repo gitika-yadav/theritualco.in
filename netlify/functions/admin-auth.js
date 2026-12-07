@@ -1,32 +1,33 @@
 // netlify/functions/admin-auth.js
-// Validates admin password and returns a short-lived session token
+// Validates an admin password and returns a short-lived session token.
+// ADMIN_PASSWORD → owner (everything). STAFF_PASSWORD (optional) → staff: orders,
+// shipping and events, without revenue figures or owner-only reports.
 
-const crypto = require("crypto");
+const { signAdminPayload } = require("./shared/verify-admin-token");
 
 exports.handler = async (event) => {
     if (event.httpMethod !== "POST") return { statusCode: 405, body: "Method Not Allowed" };
 
     const { password } = JSON.parse(event.body || "{}");
 
-    if (!password || password !== process.env.ADMIN_PASSWORD) {
+    let role = null;
+    if (password && password === process.env.ADMIN_PASSWORD) role = "owner";
+    else if (password && process.env.STAFF_PASSWORD && password === process.env.STAFF_PASSWORD && process.env.STAFF_PASSWORD !== process.env.ADMIN_PASSWORD) role = "staff";
+
+    if (!role) {
         // Add a small delay to slow down brute force
         await new Promise(r => setTimeout(r, 500));
         return { statusCode: 401, body: JSON.stringify({ error: "Incorrect password" }) };
     }
 
-    // Generate a session token: HMAC of timestamp + secret
     // Valid for 8 hours
-    const expires = Date.now() + 8 * 60 * 60 * 1000;
-    const payload = `${expires}`;
-    const token = crypto
-        .createHmac("sha256", process.env.ADMIN_PASSWORD)
-        .update(payload)
-        .digest("hex");
-
-    const sessionToken = `${expires}.${token}`;
+    const expires = String(Date.now() + 8 * 60 * 60 * 1000);
+    const token = role === "owner"
+        ? `${expires}.${signAdminPayload(expires)}`
+        : `${expires}.staff.${signAdminPayload(`${expires}.staff`)}`;
 
     return {
         statusCode: 200,
-        body: JSON.stringify({ token: sessionToken }),
+        body: JSON.stringify({ token, role }),
     };
 };

@@ -153,6 +153,8 @@
         .bulk-ok{color:#27ae60;}.bulk-err{color:#c0392b;}.bulk-warn{color:#b4563a;}
         .bulk-sum{display:flex;gap:16px;font-size:12px;color:#7a6f68;margin:4px 0 8px;flex-wrap:wrap;}
         .bulk-sum b{color:#1a1714;font-weight:500;}
+        /* Staff login: no money figures, no deleting orders */
+        body.is-staff .owner-only{display:none!important;}
     </style>
 </head>
 <body>
@@ -186,11 +188,11 @@
     <!-- Stats -->
     <div class="stats">
         <div class="stat"><div class="stat-val" id="s-total">—</div><div class="stat-lbl">Total orders</div></div>
-        <div class="stat"><div class="stat-val" id="s-revenue">—</div><div class="stat-lbl">Total revenue</div><div class="stat-sub" id="s-revenue-sub"></div></div>
+        <div class="stat owner-only"><div class="stat-val" id="s-revenue">—</div><div class="stat-lbl">Total revenue</div><div class="stat-sub" id="s-revenue-sub"></div></div>
         <div class="stat"><div class="stat-val" id="s-pending">—</div><div class="stat-lbl">To ship</div></div>
         <div class="stat"><div class="stat-val" id="s-shipped">—</div><div class="stat-lbl">Shipped</div></div>
-        <div class="stat"><div class="stat-val" id="s-received">—</div><div class="stat-lbl">Money received</div><div class="stat-sub"><select id="s-month" onchange="updateStats()" style="font:inherit;font-size:11px;color:#5a4f48;border:0.5px solid #e0dbd4;border-radius:6px;padding:1px 4px;background:#faf8f5;"><option value="">All time</option></select></div></div>
-        <div class="stat"><div class="stat-val" id="s-tocome">—</div><div class="stat-lbl">Still to come</div><div class="stat-sub" id="s-tocome-sub"></div></div>
+        <div class="stat owner-only"><div class="stat-val" id="s-received">—</div><div class="stat-lbl">Money received</div><div class="stat-sub"><select id="s-month" onchange="updateStats()" style="font:inherit;font-size:11px;color:#5a4f48;border:0.5px solid #e0dbd4;border-radius:6px;padding:1px 4px;background:#faf8f5;"><option value="">All time</option></select></div></div>
+        <div class="stat owner-only"><div class="stat-val" id="s-tocome">—</div><div class="stat-lbl">Still to come</div><div class="stat-sub" id="s-tocome-sub"></div></div>
     </div>
 
     <!-- Filters -->
@@ -204,7 +206,7 @@
         <button class="filter-btn" onclick="setFilter('cancelled', this)">Cancelled</button>
         <button class="filter-btn" id="bulk-btn" onclick="openBulk()">Ship selected via Delhivery</button>
         <input class="search-input" type="text" id="search" placeholder="Search name, email, order ID..." oninput="renderOrders()"/>
-        <button class="filter-btn" id="clear-pending-btn" onclick="clearAllPending()" style="color:#c0392b;border-color:#f5c6c6;margin-left:4px;">Clear all pending</button>
+        <button class="filter-btn owner-only" id="clear-pending-btn" onclick="clearAllPending()" style="color:#c0392b;border-color:#f5c6c6;margin-left:4px;">Clear all pending</button>
     </div>
 
     <!-- Table -->
@@ -366,6 +368,10 @@
         return `${first.product_name} + ${items.length - 1} more (${items.length} items)`;
     }
 
+    // Staff tokens look like "<expires>.staff.<sig>"; the server enforces what staff can load.
+    function isStaff() { return (SESSION_TOKEN || "").split(".")[1] === "staff"; }
+    function applyRole() { document.body.classList.toggle("is-staff", isStaff()); }
+
     async function unlock() {
         const pass = document.getElementById("lock-pass").value;
         if (!pass) return;
@@ -383,6 +389,7 @@
             const { token } = await res.json();
             SESSION_TOKEN = token;
             sessionStorage.setItem("rc_admin_token", token);
+            applyRole();
             document.getElementById("lock").style.display = "none";
             document.getElementById("app").style.display = "block";
             loadOrders();
@@ -403,6 +410,7 @@
         const [expires] = saved.split(".");
         if (Date.now() < parseInt(expires)) {
             SESSION_TOKEN = saved;
+            applyRole();
             document.getElementById("lock").style.display = "none";
             document.getElementById("app").style.display = "block";
             loadOrders();
@@ -440,6 +448,11 @@
         const toShip = allOrders.filter(o => TO_SHIP_STATUSES.includes(o.status)).length;
         const shipped = sales.filter(o => o.status === "shipped" || o.status === "delivered").length;
         document.getElementById("s-total").textContent = total;
+        if (isStaff()) {
+            document.getElementById("s-pending").textContent = toShip;
+            document.getElementById("s-shipped").textContent = shipped;
+            return;
+        }
         document.getElementById("s-revenue").textContent = "₹" + revenue.toLocaleString("en-IN");
         document.getElementById("s-revenue-sub").textContent = `avg ₹${paidOrders.length ? Math.round(revenue / paidOrders.length).toLocaleString("en-IN") : 0}`;
         document.getElementById("s-pending").textContent = toShip;
@@ -519,7 +532,7 @@
                     : status === "rto"
                     ? `<button class="btn-sm" onclick="event.stopPropagation();setStatus('${o.id}', 'returned')">Received back</button>`
                     : status === "pending"
-                        ? `<button class="btn-sm" style="color:#c0392b;border-color:#f5c6c6;" onclick="deleteSingle('${o.id}', event)">Delete</button>`
+                        ? `<button class="btn-sm owner-only" style="color:#c0392b;border-color:#f5c6c6;" onclick="deleteSingle('${o.id}', event)">Delete</button>`
                         : "";
             const name = o.guest_name || o.customer_name || "—";
             const email = o.guest_email || o.customer_email || "";

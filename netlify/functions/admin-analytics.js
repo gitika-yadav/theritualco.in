@@ -11,7 +11,7 @@
 // POST (x-admin-token) { days: 7 | 14 | 30, end?: "YYYY-MM-DD" }  → this period + previous period
 
 const { createClient } = require("@supabase/supabase-js");
-const { verifyAdminToken, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { verifyOwnerToken, getTokenFromEvent } = require("./shared/verify-admin-token");
 
 const json = (statusCode, body) => ({ statusCode, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify(body) });
 
@@ -250,7 +250,7 @@ async function standing(sb) {
 
 exports.handler = async (event) => {
     if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed" });
-    if (!verifyAdminToken(getTokenFromEvent(event))) return json(401, { error: "Unauthorized" });
+    if (!verifyOwnerToken(getTokenFromEvent(event))) return json(401, { error: "Unauthorized" });
 
     const body = JSON.parse(event.body || "{}");
     const days = [7, 14, 30].includes(Number(body.days)) ? Number(body.days) : 7;
