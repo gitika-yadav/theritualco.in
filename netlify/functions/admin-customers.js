@@ -13,7 +13,7 @@
 //   - confirmed event bookings.
 
 const { createClient } = require("@supabase/supabase-js");
-const { verifyAdminToken, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { verifyOwnerToken, getTokenFromEvent } = require("./shared/verify-admin-token");
 
 const json = (statusCode, body) => ({ statusCode, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify(body) });
 
@@ -36,7 +36,7 @@ function itemLabel(i) {
 
 exports.handler = async (event) => {
     if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed" });
-    if (!verifyAdminToken(getTokenFromEvent(event))) return json(401, { error: "Unauthorised" });
+    if (!verifyOwnerToken(getTokenFromEvent(event))) return json(401, { error: "Unauthorised" });
 
     const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
     const [o, b] = await Promise.all([

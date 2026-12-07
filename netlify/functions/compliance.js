@@ -13,7 +13,7 @@
 // the same token issued by admin-auth.js.
 
 const { createClient } = require("@supabase/supabase-js");
-const { verifyAdminToken, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { verifyOwnerToken, getTokenFromEvent } = require("./shared/verify-admin-token");
 
 const supabase = createClient(
     process.env.SUPABASE_URL,
@@ -22,7 +22,7 @@ const supabase = createClient(
 
 exports.handler = async (event) => {
     const token = getTokenFromEvent(event);
-    if (!verifyAdminToken(token)) {
+    if (!verifyOwnerToken(token)) {
         return { statusCode: 401, body: JSON.stringify({ error: "Unauthorised" }) };
     }
 

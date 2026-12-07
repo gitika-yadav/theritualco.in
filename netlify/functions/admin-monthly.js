@@ -11,7 +11,7 @@
 //            equals the Total Income sheet's month totals)
 
 const { createClient } = require("@supabase/supabase-js");
-const { verifyAdminToken, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { verifyOwnerToken, getTokenFromEvent } = require("./shared/verify-admin-token");
 
 const json = (statusCode, body) => ({ statusCode, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify(body) });
 
@@ -23,7 +23,7 @@ const istMonth = iso => new Date(iso).toLocaleDateString("en-CA", { timeZone: "A
 function nextMonth(ym) { let [y, m] = ym.split("-").map(Number); m++; if (m > 12) { m = 1; y++; } return `${y}-${String(m).padStart(2, "0")}`; }
 
 exports.handler = async (event) => {
-    if (!verifyAdminToken(getTokenFromEvent(event))) return json(401, { error: "Unauthorized" });
+    if (!verifyOwnerToken(getTokenFromEvent(event))) return json(401, { error: "Unauthorized" });
     try {
         const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
         const { data, error } = await sb.from("orders")

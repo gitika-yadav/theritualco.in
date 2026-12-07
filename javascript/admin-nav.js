@@ -19,6 +19,11 @@
         { group: "Company",   href: "/admin/compliance",      label: "Compliance",      desc: "IORO Movement filings tracker" },
         { group: "Company",   href: "/admin/agents",          label: "Agents",          desc: "Agent dashboard" },
     ];
+    // Staff login ("<expires>.staff.<sig>"): orders, shipping and events only.
+    var STAFF_PAGES = ["/admin/orders", "/admin/wholesale-order", "/admin/creator-order", "/admin/events", "/admin/event-order"];
+    var isStaff = false;
+    try { isStaff = (sessionStorage.getItem("rc_admin_token") || "").split(".")[1] === "staff"; } catch (e) {}
+    if (isStaff) ADMIN_PAGES = ADMIN_PAGES.filter(function (p) { return STAFF_PAGES.indexOf(p.href) !== -1; });
     window.RC_ADMIN_PAGES = ADMIN_PAGES;
 
     var path = location.pathname.replace(/\.html$/, "").replace(/\/+$/, "") || "/";
