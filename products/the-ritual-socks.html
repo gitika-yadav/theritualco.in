@@ -14,12 +14,12 @@
 
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
-    <title>The Ritual Socks – Grip Socks for Pilates & Yoga – The Ritual Co.</title>
-    <meta name="description" content="Non-slip grip socks for pilates, barre and yoga. Soft cotton blend with silicone grips, in Cream, Pink and Coffee. Minimal wellness design."/>
+    <title>Pilates Grip Socks – Non-Slip Socks for Pilates, Barre &amp; Yoga | The Ritual Co.</title>
+    <meta name="description" content="Non-slip Pilates grip socks with silicone grips, in Vanilla Cream, Strawberry Milk and Oat Latte. One pair, or The Trio (3 pairs) for ₹1,499. Free shipping and cash on delivery across India."/>
     <link rel="canonical" href="https://theritualco.in/products/the-ritual-socks"/>
     <meta property="og:type" content="product"/>
     <meta property="og:site_name" content="The Ritual Co."/>
-    <meta property="og:title" content="The Ritual Socks – Grip Socks for Pilates &amp; Yoga – The Ritual Co."/>
+    <meta property="og:title" content="Pilates Grip Socks – Non-Slip Socks for Pilates, Barre &amp; Yoga | The Ritual Co."/>
     <meta property="og:description" content="Non-slip grip socks for pilates, barre and yoga. Soft cotton blend with silicone grips, in Cream, Pink and Coffee. Minimal wellness design."/>
     <meta property="og:image" content="https://theritualco.in/images/grip-socks-cream-1.webp"/>
     <meta property="og:url" content="https://theritualco.in/products/the-ritual-socks"/>
@@ -483,11 +483,17 @@
 <script>window.PRODUCT_SLUG = 'grip-socks';</script>
 <script src="/javascript/reviews.js"></script>
 <script>
-    gtag('event', 'view_item', {
-        currency: 'INR',
-        value: getCurrentPrice("grip-socks") || 699,
-        items: [{ item_id: 'grip-socks', item_name: 'The Ritual Grip Socks', price: 699 }]
-    });
+    // GA4 view_item for the pack that is actually on screen. The page opens on The Trio, so
+    // reporting The Solo here undercounted Trio views. Each pack is reported once per page view.
+    var sentSockViews = {};
+    function sendSockView(pack) {
+        if (sentSockViews[pack] || typeof gtag !== 'function') return;
+        sentSockViews[pack] = true;
+        var item = pack === 'trio'
+            ? { item_id: 'grip-socks-trio', item_name: 'The Ritual Socks — The Trio', price: TRIO_PRICE }
+            : { item_id: 'grip-socks', item_name: 'The Ritual Grip Socks', price: getCurrentPrice("grip-socks") || 699 };
+        gtag('event', 'view_item', { currency: 'INR', value: item.price, items: [item] });
+    }
 </script>
 <script>
     // Open on The Trio (best value, and what the ads promote). ?pack=solo opens on The Solo.
@@ -495,6 +501,10 @@
         var solo = /[?&]pack=solo\b/.test(location.search);
         var btn = document.querySelector('.weight-option[data-pack="' + (solo ? 'single' : 'trio') + '"]');
         if (btn && !solo) selectPack(btn);
+        sendSockView(solo ? 'single' : 'trio');
+        document.querySelectorAll('.weight-option').forEach(function (o) {
+            o.addEventListener('click', function () { sendSockView(o.dataset.pack === 'trio' ? 'trio' : 'single'); });
+        });
     })();
 
     function setActiveThumb(btn) {

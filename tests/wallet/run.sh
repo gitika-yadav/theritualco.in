@@ -37,5 +37,6 @@ export WALLET_PSQL="[\"$PG_BIN/psql\",\"-h\",\"$DIR\",\"-p\",\"$PORT\",\"-U\",\"
 cd "$ROOT" && node --test --test-reporter=spec tests/wallet/functions.test.js tests/wallet/cancel.test.js tests/wallet/checkout-browser.test.js tests/wallet/admin-cancel-browser.test.js
 node tests/ga4/items.test.js
 node tests/ga4/utm.test.js
+node tests/ga4/socks-emi.test.js
 node tests/meta/emq.test.js
 node tests/meta/pixel.test.js
