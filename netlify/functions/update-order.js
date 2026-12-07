@@ -1,6 +1,6 @@
 const { createClient } = require("@supabase/supabase-js");
 const { trackRefund } = require("./shared/ga4");
-const { verifyAdminToken, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { verifyAdminToken, adminRole, getTokenFromEvent } = require("./shared/verify-admin-token");
 const { emailEarnedCoins } = require("./shared/wallet");
 
 async function sendEmail({ to, subject, html }) {
@@ -29,6 +29,10 @@ exports.handler = async (event) => {
 
     const { order_id, status, tracking_number, courier, reason, notify } = JSON.parse(event.body);
     if (!order_id || !status) return { statusCode: 400, body: "Missing order_id or status" };
+    // Cancelling restocks, cancels the courier booking and can tell the customer a refund is coming: owner only.
+    if (status === "cancelled" && adminRole(getTokenFromEvent(event)) !== "owner") {
+        return { statusCode: 403, body: JSON.stringify({ error: "Only the owner can cancel orders. Ask Gitika to cancel this one." }) };
+    }
 
     const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
 

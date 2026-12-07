@@ -13,7 +13,7 @@ process.env.STAFF_PASSWORD = "staff-pass-456";
 const Module = require("module");
 const realLoad = Module._load;
 Module._load = function (req, ...rest) {
-    if (req === "@supabase/supabase-js") return { createClient: () => new Proxy({}, { get() { throw new Error("reached the database"); } }) };
+    if (req === "@supabase/supabase-js") return { createClient: () => (global.FAKE_DB ? global.FAKE_DB() : new Proxy({}, { get() { throw new Error("reached the database"); } })) };
     return realLoad.call(this, req, ...rest);
 };
 
@@ -90,6 +90,92 @@ const login = async (password) => {
     await check("admin menu shows staff only their pages", async () => {
         const nav = fs.readFileSync(path.join(root, "javascript/admin-nav.js"), "utf8");
         assert.ok(/STAFF_PAGES = \["\/admin\/orders"/.test(nav) && !/STAFF_PAGES[^\n]*analytics/.test(nav));
+    });
+
+    // ── Limits inside the pages staff can use ──
+    // Tiny chainable fake: every query on a table resolves to that table's rows (filtered by eq/in).
+    function fakeDb(tables, writes = []) {
+        return () => ({
+            from(t) {
+                let rows = [...(tables[t] || [])], single = false;
+                const q = {
+                    select() { return q; }, order() { return q; }, limit() { return q; }, gte() { return q; }, lt() { return q; },
+                    eq(k, v) { rows = rows.filter(r => r[k] === v); return q; },
+                    in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return q; },
+                    single() { single = true; return q; }, maybeSingle() { single = true; return q; },
+                    update(v) { writes.push({ t, v }); return q; }, insert(v) { writes.push({ t, v }); return q; },
+                    then(res, rej) { return Promise.resolve({ data: single ? rows[0] || null : rows, error: null }).then(res, rej); },
+                };
+                return q;
+            },
+            rpc() { return Promise.resolve({ error: null }); },
+        });
+    }
+    const daysAgo = (d) => new Date(Date.now() - d * 864e5).toISOString();
+    const ORDERS = [
+        { id: "new", status: "delivered", created_at: daysAgo(3), guest_name: "A", razorpay_payment_id: "pay_1", ga_client_id: "g", wallet_earned_paise: 100, amount_paise: 100 },
+        { id: "old", status: "delivered", created_at: daysAgo(60), guest_name: "B", amount_paise: 100 },
+        { id: "old-toship", status: "cod_unpaid", created_at: daysAgo(45), guest_name: "C", amount_paise: 100 },
+        { id: "old-transit", status: "shipped", created_at: daysAgo(40), guest_name: "D", amount_paise: 100 },
+    ];
+    const getOrders = async (token) => {
+        global.FAKE_DB = fakeDb({ orders: ORDERS });
+        const r = await fresh("admin-get-orders.js").handler({ headers: { "x-admin-token": token } });
+        global.FAKE_DB = null;
+        return JSON.parse(r.body).orders;
+    };
+
+    await check("owner still gets every order with every field", async () => {
+        const o = await getOrders(owner.token);
+        assert.deepStrictEqual(o.map(x => x.id), ["new", "old", "old-toship", "old-transit"]);
+        assert.strictEqual(o[0].razorpay_payment_id, "pay_1");
+    });
+    await check("staff get the last 30 days plus older orders still to ship / in transit, without payment, GA or coins fields", async () => {
+        const o = await getOrders(staff.token);
+        assert.deepStrictEqual(o.map(x => x.id), ["new", "old-toship", "old-transit"]);
+        assert.ok(!("razorpay_payment_id" in o[0]) && !("ga_client_id" in o[0]) && !("wallet_earned_paise" in o[0]));
+        assert.strictEqual(o[0].guest_name, "A"); assert.strictEqual(o[0].amount_paise, 100);
+    });
+    await check("staff can't cancel an order; they can still mark it shipped", async () => {
+        const writes = [];
+        global.FAKE_DB = fakeDb({ orders: [{ id: "o1", status: "paid", items: [], channel: "retail" }] }, writes);
+        const h = fresh("update-order.js").handler;
+        const ev = (t, status) => ({ httpMethod: "POST", headers: { "x-admin-token": t }, body: JSON.stringify({ order_id: "o1", status }) });
+        const c = await h(ev(staff.token, "cancelled"));
+        assert.strictEqual(c.statusCode, 403);
+        assert.strictEqual(writes.length, 0);
+        const s2 = await h(ev(staff.token, "shipped"));
+        assert.strictEqual(s2.statusCode, 200, s2.body);
+        global.FAKE_DB = null;
+    });
+    await check("events: staff see no revenue or amounts, only whether a booking was paid", async () => {
+        global.FAKE_DB = fakeDb({
+            events: [{ id: "e1", title: "Brunch", starts_at: daysAgo(-5) }],
+            event_bookings: [{ id: "b1", event_id: "e1", qty: 1, amount_paise: 199900, status: "confirmed", razorpay_payment_id: "pay_x", created_at: daysAgo(1) },
+                             { id: "b2", event_id: "e1", qty: 1, amount_paise: 0, status: "confirmed", created_at: daysAgo(1) }],
+            event_leads: [],
+        });
+        const h = fresh("events-admin.js").handler;
+        const call = async (t, body) => JSON.parse((await h({ httpMethod: "POST", headers: { "x-admin-token": t }, body: JSON.stringify(body) })).body);
+        const ownList = await call(owner.token, { action: "list" });
+        assert.strictEqual(ownList.events[0].stats.revenue, 1999);
+        const stList = await call(staff.token, { action: "list" });
+        assert.ok(!("revenue" in stList.events[0].stats));
+        const stBk = await call(staff.token, { action: "bookings", event_id: "e1" });
+        assert.deepStrictEqual(stBk.bookings.map(b => [b.id, b.paid, b.amount_paise, "razorpay_payment_id" in b]), [["b1", true, null, false], ["b2", false, null, false]]);
+        global.FAKE_DB = null;
+    });
+    await check("events: staff can't refund a paid booking", async () => {
+        global.FAKE_DB = fakeDb({ event_bookings: [{ id: "b1", event_id: "e1", amount_paise: 199900, status: "confirmed", razorpay_payment_id: "pay_x" }] });
+        const r = await fresh("events-admin.js").handler({ httpMethod: "POST", headers: { "x-admin-token": staff.token }, body: JSON.stringify({ action: "cancel", booking_id: "b1" }) });
+        assert.strictEqual(r.statusCode, 403);
+        global.FAKE_DB = null;
+    });
+    await check("pages hide the cancel-order button, event revenue and refund buttons for staff", async () => {
+        const o = fs.readFileSync(path.join(root, "admin/orders.html"), "utf8");
+        assert.ok(/btn-outline owner-only[^`]*openCancel/.test(o));
+        const e = fs.readFileSync(path.join(root, "admin/events.html"), "utf8");
+        assert.ok(/<th class="hide-m owner-only">Revenue<\/th>/.test(e) && /stat owner-only"><b>\$\{revenue/.test(e) && /isPaid\(b\) \? " owner-only"/.test(e) && /applyRole\(\);\s*document\.getElementById\("lock"\)/.test(e));
     });
     console.log(`\n${n} checks passed`);
 })().catch((e) => { console.error(e); process.exit(1); });

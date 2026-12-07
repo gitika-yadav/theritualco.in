@@ -11,7 +11,8 @@
 const crypto = require("crypto");
 const Razorpay = require("razorpay");
 const { createClient } = require("@supabase/supabase-js");
-const { verifyAdminToken, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { adminRole, getTokenFromEvent } = require("./shared/verify-admin-token");
+let ROLE = null; // set per request: "owner" | "staff"
 const { REFUND_HOURS, confirmationEmail, cancellationEmail, sendEmail, json } = require("./shared/events");
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
@@ -27,7 +28,8 @@ function slugify(title, startsAt) {
 
 exports.handler = async (event) => {
     if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed" });
-    if (!verifyAdminToken(getTokenFromEvent(event))) return json(401, { error: "Unauthorized" });
+    ROLE = adminRole(getTokenFromEvent(event));
+    if (!ROLE) return json(401, { error: "Unauthorized" });
 
     let body;
     try { body = JSON.parse(event.body || "{}"); } catch { return json(400, { error: "Bad request" }); }
@@ -61,7 +63,11 @@ async function list() {
             if (b.checked_in_at) s.checked_in += b.qty;
         }
     });
-    return json(200, { events: (events || []).map(e => ({ ...e, stats: stats[e.id] || { tickets: 0, revenue: 0, checked_in: 0 } })) });
+    return json(200, { events: (events || []).map(e => {
+        const st = { ...(stats[e.id] || { tickets: 0, revenue: 0, checked_in: 0 }) };
+        if (ROLE !== "owner") delete st.revenue; // staff don't see ticket revenue
+        return { ...e, stats: st };
+    }) });
 }
 
 async function save(e) {
@@ -127,7 +133,10 @@ async function bookings(eventId) {
     });
     const { data: leads } = await supabase.from("event_leads").select("*")
         .eq("event_id", eventId).order("created_at", { ascending: false });
-    return json(200, { bookings: rows.filter(b => b.status !== "pending"), unpaid, leads: leads || [] });
+    // Staff see whether a booking was paid, not how much or the payment ids.
+    const view = b => ROLE === "owner" ? b
+        : (({ amount_paise, razorpay_payment_id, razorpay_order_id, razorpay_signature, refund_id, ...rest }) => ({ ...rest, amount_paise: null, paid: (amount_paise || 0) > 0 }))(b);
+    return json(200, { bookings: rows.filter(b => b.status !== "pending").map(view), unpaid: unpaid.map(view), leads: leads || [] });
 }
 
 async function addGuest(b) {
@@ -162,6 +171,7 @@ async function cancel(b) {
     const { data: bk } = await supabase.from("event_bookings").select("*").eq("id", b.booking_id).single();
     if (!bk) return json(404, { error: "Booking not found" });
     if (bk.status !== "confirmed") return json(400, { error: `Booking is already ${bk.status}` });
+    if (bk.amount_paise > 0 && ROLE !== "owner") return json(403, { error: "Only the owner can refund a paid booking. Ask Gitika to cancel this one." });
     const { data: ev } = await supabase.from("events").select("*").eq("id", bk.event_id).single();
 
     let refunded = 0, refundId = null;
