@@ -9,7 +9,7 @@
 // Counts as a purchase:
 //   - retail website orders that were paid or are on their way
 //     (paid, cod_unpaid, shipped, delivered). RTO / returned / pending don't count.
-//     Creator gifts, event-stock shipments and wholesale are left out.
+//     Creator gifts, event-stock shipments, event gifts and wholesale are left out.
 //   - confirmed event bookings.
 
 const { createClient } = require("@supabase/supabase-js");
@@ -54,7 +54,7 @@ exports.handler = async (event) => {
     // One list of purchases
     const purchases = [];
     (o.data || []).forEach(r => {
-        if (r.payment_method === "creator_gift" || r.payment_method === "event_stock") return;
+        if (r.payment_method === "creator_gift" || r.payment_method === "event_stock" || r.payment_method === "event_gift") return;
         if ((r.channel || "retail") !== "retail") return;
         purchases.push({
             kind: "order", id: r.id, at: r.created_at, amount: (r.amount_paise || 0) / 100,
