@@ -436,7 +436,7 @@
     }
 
     // Not sales: creator gifts, event-pool shipments and gifts handed out at events.
-    const NON_SALE = ["creator_gift", "event_stock", "event_gift"];
+    const NON_SALE = ["creator_gift", "event_stock", "event_gift", "replacement"];
     const isSale = o => !NON_SALE.includes(o.payment_method);
 
     function updateStats() {
@@ -554,7 +554,7 @@
         e && e.stopPropagation();
         shipOrderId = id;
         const order = allOrders.find(o => o.id === id);
-        const codNote = order.status === "cod_unpaid" ? " · COD — confirm cash collected before shipping" : order.payment_method === "event_stock" ? " · Event stock (from the event pool)" : order.payment_method === "event_gift" ? " · Gifted at an event (not a sale)" : order.status === "gifted" ? " · Gift order" : "";
+        const codNote = order.status === "cod_unpaid" ? " · COD — confirm cash collected before shipping" : order.payment_method === "event_stock" ? " · Event stock (from the event pool)" : order.payment_method === "event_gift" ? " · Gifted at an event (not a sale)" : order.payment_method === "replacement" ? " · Free replacement (not a sale)" : order.status === "gifted" ? " · Gift order" : "";
         document.getElementById("ship-modal-sub").textContent =
             `${order.guest_name || "Customer"} · ${itemsSummary(order.items)} · ₹${((order.amount_paise||0)/100).toLocaleString("en-IN")}${codNote}`;
         document.getElementById("ship-tracking").value = "";

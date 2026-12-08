@@ -32,7 +32,7 @@ exports.handler = async (event) => {
         if (error) throw error;
 
         const orders = (data || []).filter(o => !SKIP_STATUS.includes(o.status)
-            && o.payment_method !== "creator_gift" && o.payment_method !== "event_stock" && o.payment_method !== "event_gift"
+            && o.payment_method !== "creator_gift" && o.payment_method !== "event_stock" && o.payment_method !== "event_gift" && o.payment_method !== "replacement"
             && (o.amount_paise || 0) > 0 && CHANNEL[o.channel || "retail"]);
 
         const months = {};

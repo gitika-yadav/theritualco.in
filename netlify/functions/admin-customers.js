@@ -54,7 +54,7 @@ exports.handler = async (event) => {
     // One list of purchases
     const purchases = [];
     (o.data || []).forEach(r => {
-        if (r.payment_method === "creator_gift" || r.payment_method === "event_stock" || r.payment_method === "event_gift") return;
+        if (r.payment_method === "creator_gift" || r.payment_method === "event_stock" || r.payment_method === "event_gift" || r.payment_method === "replacement") return;
         if ((r.channel || "retail") !== "retail") return;
         purchases.push({
             kind: "order", id: r.id, at: r.created_at, amount: (r.amount_paise || 0) / 100,
