@@ -20,7 +20,8 @@ function owedFrom(orders, notes, today) {
     today = today || istDay(Date.now());
     return (orders || [])
         .filter(o => !DEAD.includes(o.status) && !SKIP_PM.includes(o.payment_method))
-        .filter(o => o.amount_paid_paise != null && Number(o.amount_paid_paise) < Number(o.amount_paise || 0))
+        // Under ₹1 left is rounding (orders can be ₹28,425.60), not money owed.
+        .filter(o => o.amount_paid_paise != null && Number(o.amount_paise || 0) - Number(o.amount_paid_paise) >= 100)
         .map(o => {
             const n = byId[o.id] || {};
             const day = istDay(o.created_at);

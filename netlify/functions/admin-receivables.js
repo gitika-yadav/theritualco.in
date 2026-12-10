@@ -39,7 +39,8 @@ exports.handler = async (event) => {
             if (!(rupees > 0)) return json(400, { error: "Enter the amount received" });
             const { data: o, error } = await sb.from("orders").select("amount_paise, amount_paid_paise").eq("id", b.id).single();
             if (error) throw error;
-            const paid = Math.min(Number(o.amount_paise), Number(o.amount_paid_paise || 0) + Math.round(rupees * 100));
+            let paid = Math.min(Number(o.amount_paise), Number(o.amount_paid_paise || 0) + Math.round(rupees * 100));
+            if (Number(o.amount_paise) - paid < 100) paid = Number(o.amount_paise); // paise left over = paid in full
             const { error: e2 } = await sb.from("orders").update({ amount_paid_paise: paid, updated_at: new Date().toISOString() }).eq("id", b.id);
             if (e2) throw e2;
             return json(200, { ok: true, paid: paid / 100, due: (Number(o.amount_paise) - paid) / 100 });
