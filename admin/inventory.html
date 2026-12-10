@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Inventory — The Ritual Co. (Admin)</title>
+    <meta name="robots" content="noindex, nofollow"/>
+    <style>
+        :root{
+            --bg:#f5f2ee; --card:#fff; --ink:#1a1714; --ink2:#5a4f48; --muted:#a09890; --line:#ece6de; --soft:#faf8f5;
+            --good:#2f7a3a; --good-bg:#eaf3e2; --bad:#a32d2d; --bad-bg:#fcebeb; --warn:#8a5a12; --warn-bg:#fbf1dd; --slow:#6b6257; --slow-bg:#f1ede8;
+            --ch-website:#3a3330; --ch-studio:#a08571; --ch-event:#d9b8a0; --ch-gift:#e8a6bd; --ch-replacement:#c9c1b8; --ch-amazon:#8a9a7a;
+        }
+        *{box-sizing:border-box;margin:0;padding:0;}
+        body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--ink2);min-height:100vh;font-size:14px;}
+        #lock{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:100;}
+        .lock-card{background:#fff;border:0.5px solid #e0dbd4;border-radius:12px;padding:40px;width:320px;text-align:center;}
+        .lock-wordmark{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:20px;}
+        .lock-title{font-size:20px;font-weight:400;margin-bottom:20px;color:var(--ink);}
+        .lock-input{width:100%;padding:10px 12px;border:0.5px solid #d0cbc4;border-radius:8px;font-size:16px;font-family:inherit;margin-bottom:10px;background:var(--soft);}
+        .lock-btn{width:100%;padding:11px;background:#3a3330;color:#fff;border:none;border-radius:8px;font-size:14px;font-family:inherit;cursor:pointer;}
+        .lock-err{font-size:12px;color:var(--bad);margin-top:8px;display:none;}
+        #app{display:none;}
+        .main{max-width:1240px;margin:0 auto;padding:24px 28px 60px;}
+        .controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px;}
+        .controls h1{font-size:20px;font-weight:500;color:var(--ink);margin-right:auto;}
+        .controls .lbl{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
+        .seg{display:inline-flex;background:#fff;border:0.5px solid #ddd5cb;border-radius:999px;padding:3px;}
+        .seg button{border:none;background:none;padding:6px 12px;border-radius:999px;font:inherit;font-size:12px;color:var(--ink2);cursor:pointer;}
+        .seg button.on{background:#3a3330;color:#fff;}
+        .card{background:var(--card);border:0.5px solid #e6e0d8;border-radius:14px;padding:18px 20px;margin-bottom:14px;}
+        .card h2{font-size:13px;font-weight:600;color:var(--ink);margin-bottom:2px;}
+        .card .sub{font-size:12px;color:var(--muted);margin-bottom:14px;line-height:1.5;}
+        .tiles{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-bottom:14px;}
+        .tile{background:var(--card);border:0.5px solid #e6e0d8;border-radius:14px;padding:14px 16px;}
+        .tile .k{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
+        .tile .v{font-size:26px;font-weight:500;color:var(--ink);margin:6px 0 4px;font-variant-numeric:tabular-nums;}
+        .tile .d{font-size:12px;color:var(--muted);line-height:1.4;}
+        .riskbar{display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:8px;background:var(--soft);}
+        .riskbar span{display:block;height:100%;}
+
+        /* Stock wall */
+        .wall{display:grid;grid-template-columns:170px repeat(4,1fr);gap:8px;}
+        .wall .hd{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:6px;padding:0 4px 2px;}
+        .wall .hd i{width:12px;height:12px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.08);}
+        .pname{display:flex;flex-direction:column;justify-content:center;padding:6px 4px;}
+        .pname b{color:var(--ink);font-weight:500;font-size:13.5px;}
+        .pname span{font-size:11.5px;color:var(--muted);margin-top:3px;}
+        .pname .stack{display:flex;height:6px;border-radius:3px;overflow:hidden;margin-top:7px;background:var(--soft);}
+        .pname .stack span{margin:0;display:block;}
+        .cell{position:relative;border-radius:12px;padding:10px 12px 8px;cursor:pointer;border:1px solid transparent;transition:transform .12s, box-shadow .12s;min-height:118px;overflow:hidden;background:var(--soft);}
+        .cell:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(58,51,48,.10);}
+        .cell .sw{position:absolute;left:0;top:0;bottom:0;width:5px;}
+        .cell .top{display:flex;justify-content:space-between;align-items:flex-start;gap:6px;}
+        .cell .n{font-size:28px;font-weight:500;color:var(--ink);line-height:1;font-variant-numeric:tabular-nums;}
+        .cell .n small{font-size:11px;color:var(--muted);font-weight:400;margin-left:3px;}
+        .chip{font-size:10.5px;padding:3px 8px;border-radius:999px;white-space:nowrap;font-weight:500;}
+        .s-sold_out{background:var(--bad-bg);} .s-sold_out .chip{background:var(--bad);color:#fff;}
+        .s-critical{background:var(--bad-bg);} .s-critical .chip{background:#fff;color:var(--bad);border:1px solid #f0c4c4;}
+        .s-low{background:var(--warn-bg);} .s-low .chip{background:#fff;color:var(--warn);border:1px solid #f0dcb4;}
+        .s-healthy{background:var(--good-bg);} .s-healthy .chip{background:#fff;color:var(--good);border:1px solid #cfe2c5;}
+        .s-slow{background:var(--slow-bg);} .s-slow .chip{background:#fff;color:var(--slow);border:1px solid #e1d9cf;}
+        .cell .meta{font-size:11px;color:var(--ink2);margin-top:6px;display:flex;justify-content:space-between;gap:6px;}
+        .cell svg{display:block;width:100%;height:30px;margin-top:6px;}
+        .cell .inc{font-size:10.5px;color:var(--ink2);background:rgba(255,255,255,.75);border-radius:6px;padding:1px 6px;margin-top:5px;display:inline-block;}
+        .cell.empty{cursor:default;background:repeating-linear-gradient(45deg,#faf8f5,#faf8f5 6px,#f3efe9 6px,#f3efe9 12px);}
+        .cell.empty:hover{transform:none;box-shadow:none;}
+        .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--ink2);margin-top:12px;}
+        .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
+
+        .grid2{display:grid;grid-template-columns:1.25fr 1fr;gap:14px;}
+        .grid2 .card{margin-bottom:14px;}
+        svg text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;}
+        .mix{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;align-items:center;font-size:12px;}
+        .mix .bar{display:flex;height:14px;border-radius:4px;overflow:hidden;background:var(--soft);}
+        .mix .bar span{display:block;height:100%;}
+        .mix .tag{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;}
+        .mix .pn{color:var(--ink);font-weight:500;grid-row:span 2;}
+
+        /* Drawer */
+        #shade{position:fixed;inset:0;background:rgba(26,23,20,.28);opacity:0;pointer-events:none;transition:opacity .2s;z-index:200;}
+        #drawer{position:fixed;top:0;right:0;bottom:0;width:min(520px,100vw);background:#fff;z-index:201;transform:translateX(100%);transition:transform .25s ease;overflow-y:auto;box-shadow:-10px 0 30px rgba(0,0,0,.08);}
+        body.open #shade{opacity:1;pointer-events:auto;} body.open #drawer{transform:none;}
+        .dr-head{padding:24px 26px 18px;display:flex;gap:16px;align-items:center;border-bottom:0.5px solid var(--line);}
+        .dr-head .big{width:56px;height:56px;border-radius:14px;flex:none;border:1px solid rgba(0,0,0,.06);}
+        .dr-head h3{font-size:18px;font-weight:500;color:var(--ink);}
+        .dr-head p{font-size:12px;color:var(--muted);margin-top:3px;}
+        .dr-x{margin-left:auto;border:none;background:var(--soft);width:32px;height:32px;border-radius:50%;cursor:pointer;font-size:16px;color:var(--ink2);}
+        .dr-body{padding:20px 26px 40px;}
+        .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px;}
+        .stat{background:var(--soft);border-radius:10px;padding:10px 12px;}
+        .stat .k{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
+        .stat .v{font-size:20px;color:var(--ink);font-weight:500;margin-top:4px;font-variant-numeric:tabular-nums;}
+        .stat .v small{font-size:11px;color:var(--muted);font-weight:400;}
+        .dr-sec{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:18px 0 8px;}
+        .chrow{display:grid;grid-template-columns:100px 1fr 40px;gap:10px;align-items:center;font-size:12.5px;padding:4px 0;}
+        .chrow .t{height:10px;background:var(--soft);border-radius:4px;overflow:hidden;}
+        .chrow .t span{display:block;height:100%;}
+        .chrow .r{text-align:right;color:var(--ink);font-variant-numeric:tabular-nums;}
+        .note{font-size:11.5px;color:var(--muted);margin-top:10px;line-height:1.55;}
+        .err{color:var(--bad);font-size:13px;}
+        @media(max-width:1200px){.tiles{grid-template-columns:repeat(4,1fr);}}
+        @media(max-width:1000px){.tiles{grid-template-columns:repeat(3,1fr);}.grid2{grid-template-columns:1fr;}.wall{grid-template-columns:120px repeat(4,1fr);}}
+        @media(max-width:700px){.main{padding:16px;}.tiles{grid-template-columns:1fr 1fr;}.wall{grid-template-columns:repeat(2,1fr);}.wall .hd{display:none;}.pname{grid-column:1/-1;padding-top:12px;}.cell{min-height:104px;}.cell .n{font-size:24px;}.cell::before{content:attr(data-colour);display:block;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;}}
+    </style>
+</head>
+<body>
+<div id="lock">
+    <div class="lock-card">
+        <div class="lock-wordmark">The Ritual Co.</div>
+        <div class="lock-title">Inventory</div>
+        <input class="lock-input" type="password" id="lock-pass" placeholder="Admin password"/>
+        <button class="lock-btn" onclick="unlock()">Enter</button>
+        <div class="lock-err" id="lock-err">Incorrect password</div>
+    </div>
+</div>
+
+<div id="app">
+    <div class="main">
+        <div class="controls">
+            <h1>Inventory</h1>
+            <span class="lbl">Speed from last</span>
+            <div class="seg" id="vel">
+                <button data-v="7">7d</button><button data-v="14">14d</button><button data-v="30" class="on">30d</button><button data-v="60">60d</button>
+            </div>
+            <span class="lbl">Runway counts</span>
+            <div class="seg" id="basis">
+                <button data-b="all" class="on">All orders</button><button data-b="retail">Website only</button>
+            </div>
+        </div>
+        <div class="tiles" id="tiles"></div>
+        <div class="card">
+            <h2>Stock wall</h2>
+            <p class="sub">Every product in every colour. The big number is what's on the shelf; the line underneath is units going out per day; the tag says how many days it will last at that speed. Tap any square for the full story.</p>
+            <div class="wall" id="wall"></div>
+            <div class="legend">
+                <span><i style="background:var(--bad)"></i>Sold out or under a week</span>
+                <span><i style="background:#e9b44c"></i>Under 3 weeks</span>
+                <span><i style="background:#8cbf7a"></i>Healthy</span>
+                <span><i style="background:#cfc6bb"></i>Not moving / 6+ months of stock</span>
+            </div>
+        </div>
+        <div class="card">
+            <h2>Runway</h2>
+            <p class="sub">How many days each colour lasts at the current speed, shortest first. The dashed line is when the next shipment is expected; anything ending before it will sell out first.</p>
+            <div id="runway"></div>
+        </div>
+        <div class="grid2">
+            <div class="card">
+                <h2>What you hold vs what sells</h2>
+                <p class="sub">For each product, the top bar is how your stock splits by colour; the bottom bar is how the last 90 days of units out split. When they don't match, you're holding the wrong colours.</p>
+                <div class="mix" id="mix"></div>
+            </div>
+            <div>
+                <div class="card">
+                    <h2>Where units went (90 days)</h2>
+                    <p class="sub">Website, studios, events, gifts and replacements.</p>
+                    <div id="channels"></div>
+                </div>
+                <div class="card">
+                    <h2>Colours overall</h2>
+                    <p class="sub">On the shelf vs out in the last 30 days.</p>
+                    <div id="colours"></div>
+                </div>
+            </div>
+        </div>
+        <div class="card">
+            <h2>Units out, day by day</h2>
+            <p class="sub">Last 90 days, all products, coloured by where they went.</p>
+            <div id="flow"></div>
+        </div>
+        <p class="note" id="foot"></p>
+    </div>
+</div>
+
+<div id="shade" onclick="closeDrawer()"></div>
+<aside id="drawer" aria-label="SKU details"></aside>
+
+<script>
+    let SESSION_TOKEN = null, DATA = null, VEL = 30, BASIS = "all";
+    const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const inr = n => n == null ? "—" : "₹" + Math.round(n).toLocaleString("en-IN");
+    const num = n => n == null ? "—" : Number(n).toLocaleString("en-IN");
+    const nice = ymd => ymd ? new Date(ymd + "T12:00:00+05:30").toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—";
+    const CH = { website: "Website", studio: "Studios", event: "Events", gift: "Creator gifts", replacement: "Replacements", amazon: "Amazon" };
+    const CHC = { website: "var(--ch-website)", studio: "var(--ch-studio)", event: "var(--ch-event)", gift: "var(--ch-gift)", replacement: "var(--ch-replacement)", amazon: "var(--ch-amazon)" };
+    const STATUS = { sold_out: "Sold out", critical: "Critical", low: "Low", healthy: "Healthy", slow: "Not moving" };
+    const STATUS_COL = { sold_out: "#a32d2d", critical: "#d9534f", low: "#e9b44c", healthy: "#8cbf7a", slow: "#cfc6bb" };
+
+    // ── Auth (same session as the other admin pages) ──
+    async function unlock() {
+        const pass = document.getElementById("lock-pass").value; if (!pass) return;
+        const res = await fetch("/.netlify/functions/admin-auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pass }) });
+        if (!res.ok) { document.getElementById("lock-err").style.display = "block"; return; }
+        SESSION_TOKEN = (await res.json()).token; sessionStorage.setItem("rc_admin_token", SESSION_TOKEN); start();
+    }
+    function start() { document.getElementById("lock").style.display = "none"; document.getElementById("app").style.display = "block"; load(); }
+    document.getElementById("lock-pass").addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
+    (function () { const s = sessionStorage.getItem("rc_admin_token"); if (s && Date.now() < parseInt(s.split(".")[0])) { SESSION_TOKEN = s; start(); } })();
+
+    document.querySelectorAll("#vel button").forEach(b => b.onclick = () => {
+        document.querySelectorAll("#vel button").forEach(x => x.classList.toggle("on", x === b)); VEL = Number(b.dataset.v); load();
+    });
+    document.querySelectorAll("#basis button").forEach(b => b.onclick = () => {
+        document.querySelectorAll("#basis button").forEach(x => x.classList.toggle("on", x === b)); BASIS = b.dataset.b; render();
+    });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+    async function load() {
+        document.getElementById("wall").innerHTML = `<p class="sub">Loading…</p>`;
+        try {
+            const res = await fetch(`/.netlify/functions/admin-inventory?velocity=${VEL}`, { headers: { "x-admin-token": SESSION_TOKEN } });
+            if (res.status === 401) { sessionStorage.removeItem("rc_admin_token"); location.reload(); return; }
+            const d = await res.json();
+            if (!res.ok) throw new Error(d.error || res.status);
+            DATA = d; render();
+        } catch (e) { document.getElementById("wall").innerHTML = `<p class="err">Couldn't load: ${esc(e.message)}</p>`; }
+    }
+
+    // Runway + status for the chosen basis (all orders, or website only).
+    function view(s) {
+        const t = DATA.thresholds;
+        const perDay = BASIS === "retail" ? s.per_day_retail : s.per_day;
+        const cover = perDay > 0 ? Math.round(s.stock / perDay) : null;
+        let status = "healthy";
+        if (s.stock === 0) status = "sold_out";
+        else if (cover !== null && cover <= t.critical) status = "critical";
+        else if (cover !== null && cover <= t.low) status = "low";
+        else if (cover === null || cover > t.slow) status = "slow";
+        const runsOut = cover !== null && s.stock > 0 ? shift(DATA.today, cover) : null;
+        return { perDay, cover, status, runsOut };
+    }
+    const shift = (ymd, n) => { const d = new Date(ymd + "T12:00:00+05:30"); d.setDate(d.getDate() + n); return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }); };
+    const allSkus = () => DATA.products.flatMap(p => p.skus.map(s => ({ ...s, pname: p.name })));
+
+    function render() {
+        renderTiles(); renderWall(); renderRunway(); renderMix(); renderChannels(); renderColours(); renderFlow();
+        document.getElementById("foot").textContent = `Units out = everything that left the shelf: website and Amazon orders, studio orders, creator gifts, replacements and event stock. Kits are counted as their pieces. Returned and cancelled orders aren't counted. Speed uses the last ${DATA.velocity_days} days. ${DATA.role === "owner" ? "Stock value uses landed cost." : ""}`;
+    }
+
+    function renderTiles() {
+        const T = DATA.totals, skus = allSkus().map(s => ({ ...s, v: view(s) }));
+        const n = k => skus.filter(s => s.v.status === k).length;
+        const perDay = skus.reduce((a, s) => a + (s.v.perDay || 0), 0);
+        const overall = perDay > 0 ? Math.round(T.units / perDay) : null;
+        const inc = DATA.products.flatMap(p => p.skus).flatMap(s => s.incoming);
+        const eta = inc.length ? inc.map(i => i.eta).sort()[0] : null;
+        const seg = ["sold_out", "critical", "low", "healthy", "slow"].map(k => `<span style="width:${n(k) / skus.length * 100}%;background:${STATUS_COL[k]}" title="${STATUS[k]}: ${n(k)}"></span>`).join("");
+        const tiles = [
+            ["On the shelf", num(T.units), `${num(T.skus)} SKUs${T.damaged ? ` · ${T.damaged} damaged` : ""}`],
+            ["Retail value", inr(T.retail_value), "if everything sold at full price (incl. GST)"],
+            DATA.role === "owner" ? ["Stock value", inr(T.value), `at landed cost${T.value ? ` · retail is ${(T.retail_value / T.value).toFixed(1)}× cost` : ""}`] : ["Damaged", num(T.damaged), "set aside"],
+            ["Units out", num(T.out_30), `last ${DATA.velocity_days} days · ${num(T.out_7)} this week`],
+            ["Overall runway", overall == null ? "—" : overall + " days", `at ${perDay.toFixed(1)} units a day`],
+            ["Needs attention", num(n("sold_out") + n("critical") + n("low")), `${n("sold_out")} sold out · ${n("critical")} critical · ${n("low")} low<div class="riskbar">${seg}</div>`],
+            ["Arriving", num(T.incoming), eta ? `expected around ${nice(eta)}` : "nothing on order"],
+        ];
+        document.getElementById("tiles").innerHTML = tiles.map(([k, v, d]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
+    }
+
+    function spark(daily, days, hex) {
+        const d = daily.slice(-days), max = Math.max(1, ...d), w = 100, h = 30, step = w / Math.max(1, d.length - 1);
+        const pts = d.map((v, i) => `${(i * step).toFixed(1)},${(h - 2 - v / max * (h - 6)).toFixed(1)}`).join(" ");
+        const stroke = hex === "#efe6d6" ? "#b9a993" : hex;
+        return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline points="0,${h} ${pts} ${w},${h}" fill="${stroke}" fill-opacity=".12" stroke="none"/><polyline points="${pts}" fill="none" stroke="${stroke}" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+    }
+
+    function renderWall() {
+        const COLS = [["Black", "Onyx Black", "#1f1f1f"], ["Cream", "Vanilla Cream", "#efe6d6"], ["Pink", "Strawberry Milk", "#f4bfd0"], ["Coffee", "Oat Latte", "#a08571"]];
+        let h = `<div></div>` + COLS.map(([, n, hex]) => `<div class="hd"><i style="background:${hex}"></i>${n}</div>`).join("");
+        DATA.products.forEach(p => {
+            const stack = COLS.map(([c, , hex]) => { const s = p.skus.find(x => x.colour === c); return s && p.stock ? `<span style="width:${s.stock / p.stock * 100}%;background:${hex}"></span>` : ""; }).join("");
+            h += `<div class="pname"><b>${esc(p.name)}</b><span>${num(p.stock)} on shelf · ${num(p.out_30)} out${p.incoming ? ` · +${num(p.incoming)} coming` : ""}</span><span>${inr(p.retail_value)} at retail</span><div class="stack">${stack}</div></div>`;
+            COLS.forEach(([c, cname, hex]) => {
+                const s = p.skus.find(x => x.colour === c);
+                if (!s) { h += `<div class="cell empty" data-colour="${cname}"><div class="meta" style="margin-top:0">Not made in ${cname}</div></div>`; return; }
+                const v = view(s);
+                const tag = v.status === "sold_out" ? "Sold out" : v.cover == null ? "Not moving" : v.cover > 365 ? "1 yr+" : `${v.cover} days`;
+                h += `<div class="cell s-${v.status}" data-colour="${cname}" onclick="openSku('${s.sku}')" title="${esc(p.name)} · ${cname}">
+                    <span class="sw" style="background:${hex}"></span>
+                    <div class="top"><div class="n">${num(s.stock)}<small>left</small></div><span class="chip">${tag}</span></div>
+                    ${spark(s.daily, DATA.velocity_days, hex)}
+                    <div class="meta"><span>${v.perDay ? v.perDay.toFixed(1) + "/day" : "no sales"}</span><span>${num(s.out_30)} out</span></div>
+                    ${s.incoming_qty ? `<span class="inc">+${num(s.incoming_qty)} arriving ${nice(s.incoming[0].eta)}</span>` : ""}
+                </div>`;
+            });
+        });
+        document.getElementById("wall").innerHTML = h;
+    }
+
+    function renderRunway() {
+        const skus = allSkus().map(s => ({ ...s, v: view(s) })).sort((a, b) => (a.v.cover ?? 1e9) - (b.v.cover ?? 1e9) || a.stock - b.stock);
+        const CAP = 120, rowH = 22, labelW = 210, W = 900, chartW = W - labelW - 70;
+        const inc = DATA.products.flatMap(p => p.skus).flatMap(s => s.incoming);
+        const eta = inc.length ? inc.map(i => i.eta).sort()[0] : null;
+        const etaDays = eta ? Math.round((new Date(eta) - new Date(DATA.today)) / 864e5) : null;
+        const x = d => labelW + Math.min(d, CAP) / CAP * chartW;
+        const H = skus.length * rowH + 30;
+        let g = "";
+        [0, 30, 60, 90, 120].forEach(d => { g += `<line x1="${x(d)}" x2="${x(d)}" y1="18" y2="${H}" stroke="#f0ebe4"/><text x="${x(d)}" y="12" font-size="10" fill="#a09890" text-anchor="middle">${d === CAP ? "120+ days" : d + "d"}</text>`; });
+        skus.forEach((s, i) => {
+            const y = 22 + i * rowH, d = s.v.cover, hex = s.hex === "#efe6d6" ? "#d8cbb5" : s.hex;
+            const w = d == null ? chartW : x(d) - labelW;
+            g += `<g style="cursor:pointer" onclick="openSku('${s.sku}')">
+                <text x="${labelW - 10}" y="${y + 12}" font-size="11.5" fill="#5a4f48" text-anchor="end">${esc(s.pname.replace("The Ritual ", "").replace("Capsule ", ""))} · ${esc(s.colour_name)}</text>
+                <rect x="${labelW}" y="${y + 3}" width="${Math.max(2, w)}" height="${rowH - 8}" rx="4" fill="${d == null ? "url(#hatch)" : hex}" stroke="${STATUS_COL[s.v.status]}" stroke-width="${["sold_out", "critical", "low"].includes(s.v.status) ? 1.5 : 0}"/>
+                <text x="${labelW + Math.max(2, w) + 6}" y="${y + 12}" font-size="11" fill="${["sold_out", "critical"].includes(s.v.status) ? "#a32d2d" : "#1a1714"}">${s.stock === 0 ? "sold out" : d == null ? "not moving" : d + "d · " + num(s.stock) + " left"}</text>
+            </g>`;
+        });
+        if (etaDays != null && etaDays > 0) g += `<line x1="${x(etaDays)}" x2="${x(etaDays)}" y1="18" y2="${H}" stroke="#3a3330" stroke-dasharray="4 3"/><text x="${x(etaDays) + 4}" y="${H - 4}" font-size="10.5" fill="#3a3330">next shipment ~${nice(eta)}</text>`;
+        document.getElementById("runway").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f3efe9"/><line x1="0" y1="0" x2="0" y2="6" stroke="#ddd4c9" stroke-width="3"/></pattern></defs>${g}</svg>`;
+    }
+
+    function renderMix() {
+        const COL = ["Black", "Cream", "Pink", "Coffee"];
+        let h = "";
+        DATA.products.forEach(p => {
+            const tot = f => p.skus.reduce((a, s) => a + s[f], 0);
+            const bar = f => { const t = tot(f); return t ? COL.map(c => { const s = p.skus.find(x => x.colour === c); return s && s[f] ? `<span style="width:${s[f] / t * 100}%;background:${s.hex}" title="${s.colour_name}: ${s[f]} (${Math.round(s[f] / t * 100)}%)"></span>` : ""; }).join("") : ""; };
+            h += `<div class="pn">${esc(p.name.replace("The Ritual ", ""))}</div>
+                <div><div class="tag">Shelf</div><div class="bar">${bar("stock")}</div></div>
+                <div><div class="tag">Sold / out</div><div class="bar">${bar("out_90") || '<span style="width:100%;background:transparent"></span>'}</div></div>`;
+        });
+        document.getElementById("mix").innerHTML = h;
+    }
+
+    function donut(parts, size = 150) {
+        const total = parts.reduce((a, p) => a + p.v, 0) || 1, r = 52, c = 2 * Math.PI * r;
+        let off = 0, segs = "";
+        parts.forEach(p => { const l = p.v / total * c; segs += `<circle r="${r}" cx="75" cy="75" fill="none" stroke="${p.col}" stroke-width="20" stroke-dasharray="${l} ${c - l}" stroke-dashoffset="${-off}" transform="rotate(-90 75 75)"/>`; off += l; });
+        return `<svg viewBox="0 0 150 150" width="${size}" height="${size}">${segs}<text x="75" y="72" text-anchor="middle" font-size="22" fill="#1a1714">${num(total)}</text><text x="75" y="90" text-anchor="middle" font-size="10" fill="#a09890">units</text></svg>`;
+    }
+    function renderChannels() {
+        const parts = Object.entries(DATA.channels).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ k, v, col: CHC[k] || "#ccc" }));
+        const tot = parts.reduce((a, p) => a + p.v, 0) || 1;
+        document.getElementById("channels").innerHTML = `<div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">${donut(parts)}<div style="flex:1;min-width:170px">${parts.map(p => `<div class="chrow"><span>${CH[p.k] || p.k}</span><span class="t"><span style="width:${p.v / tot * 100}%;background:${p.col}"></span></span><span class="r">${num(p.v)}</span></div>`).join("")}</div></div>`;
+    }
+    function renderColours() {
+        const max = Math.max(1, ...DATA.colours.map(c => Math.max(c.stock, c.out_30 * 6)));
+        document.getElementById("colours").innerHTML = DATA.colours.map(c => {
+            const hex = c.hex === "#efe6d6" ? "#d8cbb5" : c.hex;
+            return `<div class="chrow" style="grid-template-columns:110px 1fr 90px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${c.hex};border:1px solid rgba(0,0,0,.08);margin-right:6px;vertical-align:-1px"></i>${c.name}</span>
+                <span><span class="t" style="display:block;margin-bottom:3px"><span style="width:${c.stock / max * 100}%;background:${hex}"></span></span><span class="t" style="display:block;height:6px"><span style="width:${c.out_30 * 6 / max * 100}%;background:${hex};opacity:.55"></span></span></span>
+                <span class="r">${num(c.stock)} <span style="color:var(--muted)">/ ${num(c.out_30)} out</span></span></div>`;
+        }).join("") + `<p class="note">Thick bar: on the shelf. Thin bar: units out in ${DATA.velocity_days} days, scaled ×6 so you can compare it with stock.</p>`;
+    }
+
+    function renderFlow() {
+        const days = DATA.dates.length, W = 900, H = 160, pad = 18, bw = (W - 10) / days;
+        const order = ["website", "amazon", "studio", "event", "gift", "replacement"].filter(k => DATA.daily_by_channel[k]);
+        const max = Math.max(1, ...DATA.daily);
+        let g = "";
+        DATA.dates.forEach((d, i) => {
+            let y = H - pad;
+            if (!DATA.daily[i]) g += `<rect x="${5 + i * bw}" y="${H - pad - 2}" width="${Math.max(1, bw - 2)}" height="2" fill="#e8e0d6"/>`;
+            order.forEach(k => {
+                const v = DATA.daily_by_channel[k][i]; if (!v) return;
+                const h = v / max * (H - pad - 14); y -= h;
+                g += `<rect x="${5 + i * bw}" y="${y}" width="${Math.max(1, bw - 2)}" height="${h}" fill="${CHC[k]}"><title>${nice(d)} · ${CH[k]}: ${v}</title></rect>`;
+            });
+            if (i % 14 === 0) g += `<text x="${5 + i * bw}" y="${H - 3}" font-size="10" fill="#a09890">${nice(d)}</text>`;
+        });
+        g += `<text x="${W - 4}" y="12" font-size="10" fill="#a09890" text-anchor="end">busiest day: ${max} units</text>`;
+        const legend = order.map(k => `<span><i style="background:${CHC[k]}"></i>${CH[k]}</span>`).join("");
+        document.getElementById("flow").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg><div class="legend">${legend}</div>`;
+    }
+
+    function openSku(sku) {
+        const p = DATA.products.find(p => p.skus.some(s => s.sku === sku)); const s = p.skus.find(x => x.sku === sku); const v = view(s);
+        const max = Math.max(1, ...s.daily), W = 460, H = 120, bw = W / s.daily.length;
+        let bars = s.daily.map((d, i) => `<rect x="${i * bw}" y="${H - 16 - d / max * (H - 30)}" width="${Math.max(1, bw - 1.5)}" height="${d / max * (H - 30)}" rx="1.5" fill="${s.hex === "#efe6d6" ? "#c9b89c" : s.hex}"><title>${nice(DATA.dates[i])}: ${d}</title></rect>`).join("");
+        bars += [0, 30, 60, 89].map(i => `<text x="${Math.min(i * bw, W - 36)}" y="${H - 2}" font-size="10" fill="#a09890">${nice(DATA.dates[i])}</text>`).join("");
+        const chTot = Object.values(s.by_channel).reduce((a, b) => a + b, 0) || 1;
+        const ch = Object.entries(s.by_channel).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<div class="chrow"><span>${CH[k] || k}</span><span class="t"><span style="width:${n / chTot * 100}%;background:${CHC[k]}"></span></span><span class="r">${n}</span></div>`).join("") || `<p class="note">Nothing went out in the last 90 days.</p>`;
+        const inc = s.incoming.map(i => `<div class="chrow" style="grid-template-columns:1fr auto"><span>${esc(i.ref)}</span><span class="r">+${num(i.qty)} · ~${nice(i.eta)}</span></div>`).join("");
+        const afterArrival = s.incoming_qty && v.perDay ? Math.round((s.stock + s.incoming_qty) / v.perDay) : null;
+        document.getElementById("drawer").innerHTML = `
+            <div class="dr-head"><span class="big" style="background:${s.hex}"></span><div><h3>${esc(p.name)}</h3><p>${esc(s.colour_name)} · ${esc(s.sku)} · <b style="color:${STATUS_COL[v.status]}">${STATUS[v.status]}</b></p></div><button class="dr-x" onclick="closeDrawer()" aria-label="Close">✕</button></div>
+            <div class="dr-body">
+                <div class="stats">
+                    <div class="stat"><div class="k">On shelf</div><div class="v">${num(s.stock)}${s.damaged ? ` <small>+${s.damaged} damaged</small>` : ""}</div></div>
+                    <div class="stat"><div class="k">Days left</div><div class="v">${s.stock === 0 ? "0" : v.cover == null ? "—" : v.cover}<small>${v.runsOut ? " · " + nice(v.runsOut) : ""}</small></div></div>
+                    <div class="stat"><div class="k">Speed</div><div class="v">${(v.perDay || 0).toFixed(1)}<small>/day</small></div></div>
+                    <div class="stat"><div class="k">Out · 7 days</div><div class="v">${num(s.out_7)}</div></div>
+                    <div class="stat"><div class="k">Out · ${DATA.velocity_days} days</div><div class="v">${num(s.out_30)}</div></div>
+                    <div class="stat"><div class="k">Out · 90 days</div><div class="v">${num(s.out_90)}</div></div>
+                    <div class="stat"><div class="k">Retail value</div><div class="v">${inr(s.retail_value)}</div></div>
+                    ${DATA.role === "owner" ? `<div class="stat"><div class="k">Cost value</div><div class="v">${inr(s.stock_value)}</div></div><div class="stat"><div class="k">Landed / unit</div><div class="v">${inr(s.unit_cost)} <small>vs ${inr(s.unit_price)}</small></div></div>` : ""}
+                    <div class="stat"><div class="k">Website only</div><div class="v">${s.days_cover_retail == null ? "—" : s.days_cover_retail}<small> days</small></div></div>
+                </div>
+                <div class="dr-sec">Units out, last 90 days</div>
+                <svg viewBox="0 0 ${W} ${H}" width="100%">${bars}</svg>
+                <div class="dr-sec">Where they went</div>${ch}
+                ${inc ? `<div class="dr-sec">Arriving</div>${inc}${afterArrival ? `<p class="note">With the shipment, this lasts about ${afterArrival} days at today's speed.</p>` : ""}` : ""}
+                <p class="note">Last unit out: ${s.last_out ? nice(s.last_out) : "not in the order history"}.</p>
+            </div>`;
+        document.body.classList.add("open");
+    }
+    function closeDrawer() { document.body.classList.remove("open"); }
+</script>
+<script src="/javascript/admin-nav.js" defer></script>
+</body>
+</html>
