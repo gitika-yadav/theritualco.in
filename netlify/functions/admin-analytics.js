@@ -12,6 +12,7 @@
 
 const { createClient } = require("@supabase/supabase-js");
 const { verifyOwnerToken, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { contributionMargins } = require("./shared/unit-economics");
 
 const json = (statusCode, body) => ({ statusCode, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify(body) });
 
@@ -224,6 +225,17 @@ async function gaStats(r) {
     }
 }
 
+// ── CM1 / CM2 / CM3 / CM4 ──────────────────────────────────────────
+async function marginStats(sb, r, adSpend, days) {
+    const [{ data: orders, error }, { data: costs, error: cErr }] = await Promise.all([
+        sb.from("orders").select("items, amount_paise, status, payment_method, channel, shipping_address")
+            .gte("created_at", r.fromIso).lt("created_at", r.toIso),
+        sb.from("product_costs").select("product_id, landed_cost_paise, packaging_paise, gst_rate"),
+    ]);
+    if (error || cErr) throw (error || cErr);
+    return contributionMargins(orders || [], costs || [], adSpend, days);
+}
+
 // Always-current numbers (not tied to the period): orders waiting to ship, discount code usage, waitlist.
 async function standing(sb) {
     const [{ data: toShip }, { data: codes }] = await Promise.all([
@@ -266,7 +278,12 @@ exports.handler = async (event) => {
             gaStats(cur), gaStats(prev),
             standing(sb).catch(() => ({})),
         ]);
+        const [margins, marginsPrev] = await Promise.all([
+            marginStats(sb, cur, (meta && meta.spend) || 0, days).catch(e => ({ error: e.message })),
+            marginStats(sb, prev, (metaPrev && metaPrev.spend) || 0, days).catch(() => null),
+        ]);
         return json(200, {
+            margins, marginsPrev,
             period: { since: cur.since, until: cur.until, days },
             previous: { since: prev.since, until: prev.until },
             store, storePrev, meta, metaPrev, ga, gaPrev, now,
@@ -277,4 +294,4 @@ exports.handler = async (event) => {
     }
 };
 
-exports._test = { range, addDays, storeStats, metaStats, action };
+exports._test = { range, addDays, storeStats, metaStats, action, marginStats };
