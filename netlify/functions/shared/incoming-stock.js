@@ -2,13 +2,24 @@
 // Stock that's been ordered but hasn't arrived, shown on /admin/inventory.
 // Edit this list when a new purchase order is placed or when stock lands
 // (remove the lines once the units are added to the inventory table).
+// Colours use the inventory names: Black, Cream, Pink, Coffee (= Oat Latte / "milk tea" on the invoice).
+
+const QUADRA = { eta: "2027-01-20", ref: "Quadra QF029261113040", eta_estimate: true };
+
+const split = (product_id, qtyByColour) =>
+    Object.entries(qtyByColour).map(([colour, qty]) => ({ product_id, colour, qty, ...QUADRA }));
 
 const INCOMING = [
-    // Quadra QF029261113040 (invoice 13 Nov 2026): 100 each in Pink, Cream, Oat Latte.
+    // Quadra QF029261113040 (invoice 13 Nov 2026)
     ...["Pink", "Cream", "Coffee"].flatMap(colour => [
-        { product_id: "yoga-mat-5mm", colour, qty: 100, eta: "2027-01-20", ref: "Quadra QF029261113040", eta_estimate: true },
-        { product_id: "ankle-weights-2lb", colour, qty: 100, eta: "2027-01-20", ref: "Quadra QF029261113040", eta_estimate: true },
+        { product_id: "yoga-mat-5mm", colour, qty: 100, ...QUADRA },
+        { product_id: "ankle-weights-2lb", colour, qty: 100, ...QUADRA },
     ]),
+    // Upcoming launches on the same order
+    ...["weighted-ring-1", "weighted-ring-2", "weighted-ring-3", "barbell-curve-7.5kg"]
+        .flatMap(id => split(id, { Pink: 5, Black: 5, Cream: 10, Coffee: 30 })),
+    ...split("resistance-bands", { Pink: 20, Black: 20, Coffee: 60 }),
+    ...split("resistance-loops", { Pink: 20, Black: 20, Cream: 20, Coffee: 40 }),
 ];
 
 module.exports = { INCOMING };

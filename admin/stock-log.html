@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Stock log — The Ritual Co. (Admin)</title>
+    <meta name="robots" content="noindex, nofollow"/>
+    <link rel="stylesheet" href="/css/admin-shell.css"/>
+    <style>
+        .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;}
+        .quick button{border:0.5px solid #e0d8ce;background:var(--soft);border-radius:999px;padding:4px 10px;font:inherit;font-size:11.5px;color:var(--ink2);cursor:pointer;}
+        .quick button:hover{background:#fff;}
+        .delta{font-weight:600;} .delta.up{color:var(--good);} .delta.down{color:var(--bad);}
+        .acc{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--soft);min-width:120px;}
+        .acc span{display:block;height:100%;}
+        .explain{display:flex;gap:6px;}
+        .explain input{width:180px;}
+        .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin-top:10px;}
+        .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
+    </style>
+</head>
+<body>
+<div id="app">
+    <div class="main">
+        <div class="controls">
+            <h1>Stock log</h1>
+            <span class="lbl">Show</span>
+            <div class="seg" id="days"><button data-d="30">30 days</button><button data-d="60" class="on">60 days</button><button data-d="180">6 months</button></div>
+        </div>
+        <div class="tiles" id="tiles"></div>
+
+        <div class="card">
+            <h2>Change stock</h2>
+            <p class="sub">Use this instead of editing the table directly, so every change has a reason. Remove = type a minus number, e.g. −2.</p>
+            <div class="row">
+                <div class="field" style="flex:1;min-width:220px"><label>Product · colour</label><select class="in" id="a-sku"></select></div>
+                <div class="field"><label>What</label><select class="in" id="a-mode"><option value="add">Add / remove</option><option value="set">Set to a counted number</option></select></div>
+                <div class="field"><label>Units</label><input class="in" id="a-qty" type="number" style="width:90px" placeholder="e.g. 20"/></div>
+                <div class="field"><label>Count</label><select class="in" id="a-field"><option value="stock">On the shelf</option><option value="damaged">Damaged</option></select></div>
+                <div class="field" style="flex:2;min-width:220px"><label>Why</label><input class="in" id="a-reason" maxlength="200" placeholder="e.g. Quadra shipment landed"/></div>
+                <button class="btn dark" id="a-go">Save</button>
+            </div>
+            <div class="quick" id="quick"></div>
+            <p class="note" id="a-msg"></p>
+        </div>
+
+        <div class="card">
+            <h2>Where every unit is</h2>
+            <p class="sub">For each product and colour: what's on the shelf, what has gone out in orders since day one, what's set aside as event stock, and what was lost at events. Added up, that's everything you must have received. If it doesn't match what you actually bought, the gap is your missing stock. Tap a row for the orders.</p>
+            <div style="overflow-x:auto"><table class="t" id="skus"></table></div>
+            <div class="legend">
+                <span><i style="background:#3a3330"></i>On the shelf</span><span><i style="background:#a08571"></i>Out in orders</span>
+                <span><i style="background:#d9b8a0"></i>Event stock</span><span><i style="background:#e7a3a3"></i>Lost at events</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Every change</h2>
+            <p class="sub">Checkouts, cancellations, returns, edits and event-stock moves, newest first. Edits made straight in the database show "no reason" — add one so you remember.</p>
+            <div style="overflow-x:auto"><table class="t" id="log"></table></div>
+            <p class="note" id="since"></p>
+        </div>
+    </div>
+</div>
+
+<script src="/javascript/admin-shell.js"></script>
+<script>
+    const { esc, num, nice, when } = RC;
+    let DATA = null, DAYS = 60;
+    const NAME = { Black: "Onyx Black", Cream: "Vanilla Cream", Pink: "Strawberry Milk", Coffee: "Oat Latte" };
+    const QUICK = ["Shipment landed", "Physical count", "Damaged in storage", "Moved to event stock", "Back from event stock", "Lost", "Given to a creator (no order)"];
+    document.getElementById("quick").innerHTML = QUICK.map(q => `<button type="button">${esc(q)}</button>`).join("");
+    document.querySelectorAll("#quick button").forEach(b => b.onclick = () => { document.getElementById("a-reason").value = b.textContent; });
+    document.querySelectorAll("#days button").forEach(b => b.onclick = () => { document.querySelectorAll("#days button").forEach(x => x.classList.toggle("on", x === b)); DAYS = Number(b.dataset.d); load(); });
+
+    const label = s => `${(s.product_name || s.product_id).replace(/\s*\(.*\)$/, "")} · ${NAME[s.colour] || s.color || ""}`;
+
+    async function load() {
+        document.getElementById("log").innerHTML = `<tr><td class="muted">Loading…</td></tr>`;
+        try { DATA = await RC.api("admin-stock-log?days=" + DAYS); render(); }
+        catch (e) { document.getElementById("log").innerHTML = `<tr><td class="err">Couldn't load: ${esc(e.message)}</td></tr>`; }
+    }
+
+    function render() {
+        const log = DATA.log, manual = log.filter(r => r.source === "manual" && !r.reason);
+        const tiles = [
+            ["", "Changes logged", num(log.length), `last ${DATA.days} days`],
+            [manual.length ? "warn" : "good", "Without a reason", num(manual.length), manual.length ? "edited straight in the database" : "every change is explained"],
+            ["", "Adjusted here", num(log.filter(r => r.source === "adjust").length), "with a reason"],
+            ["", "Event stock moves", num(DATA.pool_moves.length), "into or out of event stock"],
+        ];
+        document.getElementById("tiles").innerHTML = tiles.map(([c, k, v, d]) => `<div class="tile ${c}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
+
+        const sel = document.getElementById("a-sku"), keep = sel.value;
+        sel.innerHTML = DATA.skus.filter(s => s.sku).sort((a, b) => label(a).localeCompare(label(b))).map(s => `<option value="${esc(s.sku)}">${esc(label(s))} — ${num(s.stock)} on shelf${s.active === false ? " (not on sale)" : ""}</option>`).join("");
+        if (keep) sel.value = keep;
+
+        renderSkus(); renderLog();
+    }
+
+    function renderSkus() {
+        const rows = DATA.skus.filter(s => s.accounted > 0).sort((a, b) => label(a).localeCompare(label(b)));
+        let h = `<tr><th>Product · colour</th><th class="r">On shelf</th><th class="r">Out in orders</th><th class="r">Event stock</th><th class="r hide-sm">Lost at events</th><th class="r">Must have received</th><th class="hide-sm"></th></tr>`;
+        rows.forEach(s => {
+            const w = v => (v / s.accounted * 100) + "%";
+            h += `<tr class="click" data-sku="${esc(s.sku)}">
+                <td><span class="dot" style="background:${RC.COLOUR[s.colour] ? RC.COLOUR[s.colour].hex : "#ccc"}"></span>${esc(label(s))}${s.damaged ? ` <span class="chip c-bad">${s.damaged} damaged</span>` : ""}</td>
+                <td class="r">${num(s.stock)}</td><td class="r">${num(s.out_units)}</td><td class="r">${s.event_pool ? num(s.event_pool) : "—"}</td>
+                <td class="r hide-sm">${s.event_lost ? num(s.event_lost) : "—"}</td><td class="r"><b>${num(s.accounted)}</b></td>
+                <td class="hide-sm"><div class="acc"><span style="width:${w(s.stock)};background:#3a3330"></span><span style="width:${w(s.out_units)};background:#a08571"></span><span style="width:${w(s.event_pool)};background:#d9b8a0"></span><span style="width:${w(s.event_lost)};background:#e7a3a3"></span></div></td>
+            </tr>`;
+        });
+        document.getElementById("skus").innerHTML = h;
+        document.querySelectorAll("#skus tr.click").forEach(tr => tr.onclick = () => openSku(tr.dataset.sku));
+    }
+
+    function openSku(sku) {
+        const s = DATA.skus.find(x => x.sku === sku);
+        const ev = DATA.event_items.filter(e => e.product_id === s.product_id && (e.color || "").toLowerCase() === (s.color || "").toLowerCase());
+        const moves = DATA.pool_moves.filter(m => m.product_id === s.product_id && (m.color || "").toLowerCase() === (s.color || "").toLowerCase());
+        const ch = { wholesale: "Studio", retail: "Website", event: "Event", amazon: "Amazon", direct: "Direct" };
+        RC.drawer(`<div class="dr">
+            <div class="dr-head"><span class="dot" style="width:22px;height:22px;background:${RC.COLOUR[s.colour] ? RC.COLOUR[s.colour].hex : "#ccc"}"></span><div><h3>${esc(label(s))}</h3><p>${esc(s.sku)}</p></div><button class="dr-x" onclick="RC.closeDrawer()">✕</button></div>
+            <p class="small"><b>${num(s.stock)}</b> on the shelf + <b>${num(s.out_units)}</b> out in orders + <b>${num(s.event_pool)}</b> in event stock + <b>${num(s.event_lost)}</b> lost at events = <b>${num(s.accounted)}</b> received.</p>
+            <div class="dr-sec">Orders (${s.out_orders.length}${s.out_orders.length === 40 ? "+" : ""})</div>
+            <table class="t">${s.out_orders.map(o => `<tr><td>${nice(o.date)}</td><td>${esc(o.name || "—")}</td><td class="muted">${ch[o.channel] || esc(o.channel || "")}${o.payment_method === "creator_gift" ? " gift" : o.payment_method === "replacement" ? " replacement" : o.payment_method === "event_gift" ? " gift" : ""}</td><td class="r">${num(o.qty)}</td></tr>`).join("") || `<tr><td class="muted">None</td></tr>`}</table>
+            ${ev.length ? `<div class="dr-sec">Lent to events</div><table class="t">${ev.map(e => `<tr><td>${nice(e.date_out)}</td><td>${esc(e.event_name)}</td><td class="r">${num(e.qty_leased)} out · ${num(e.qty_returned)} back</td></tr>${e.return_note ? `<tr><td></td><td colspan="2" class="muted small">${esc(e.return_note)}</td></tr>` : ""}`).join("")}</table>` : ""}
+            ${moves.length ? `<div class="dr-sec">Event stock moves (last ${DATA.days} days)</div><table class="t">${moves.map(m => `<tr><td>${nice(m.created_at)}</td><td>${esc(m.note || "")}</td><td class="r">${m.qty > 0 ? "+" : ""}${num(m.qty)}</td></tr>`).join("")}</table>` : ""}
+        </div>`);
+    }
+
+    function renderLog() {
+        const rows = DATA.log.map(r => ({ ...r, kind: "inv" })).concat(DATA.pool_moves.map(m => ({ kind: "pool", at: m.created_at, product_id: m.product_id, product_name: m.product_name, color: m.color, delta: m.qty, reason: m.note })))
+            .sort((a, b) => new Date(b.at) - new Date(a.at));
+        const nameOf = r => { const s = DATA.skus.find(x => x.product_id === r.product_id && (x.color || "").toLowerCase() === (r.color || "").toLowerCase()); return s ? label(s) : `${r.product_id} · ${r.color || ""}`; };
+        let h = `<tr><th>When</th><th>Product · colour</th><th class="r">Change</th><th class="r hide-sm">Now</th><th>What happened</th></tr>`;
+        rows.forEach(r => {
+            let what;
+            if (r.kind === "pool") what = `<span class="chip c-blue">Event stock</span> ${r.delta > 0 ? "set aside for events" : "back to the shelf"}${r.reason ? ` · <span class="muted">${esc(r.reason)}</span>` : ""}`;
+            else if (r.source === "order") what = `<span class="chip c-good">Order</span> ${r.order ? esc(r.order.name || "") : ""}`;
+            else if (r.source === "order_back") what = `<span class="chip c-slow">Back from an order</span> ${r.order ? esc(r.order.name || "") + ` <span class="muted">(${esc(r.order.status)})</span>` : ""}`;
+            else if (r.source === "adjust") what = `<span class="chip c-blue">${r.field === "damaged" ? "Damaged" : "Adjusted"}</span> ${esc(r.reason || "")} <span class="muted small">· ${esc(r.actor || "")}</span>`;
+            else if (r.source === "new_sku") what = `<span class="chip c-slow">New SKU</span> ${esc(r.reason || "")}`;
+            else what = r.reason ? `<span class="chip c-slow">Edited</span> ${esc(r.reason)}` : `<span class="chip c-warn">No reason</span> <span class="explain"><input class="in" placeholder="What was this?" data-id="${r.id}" maxlength="200"/><button class="btn" data-id="${r.id}">Save</button></span>`;
+            const field = r.field === "damaged" ? " damaged" : "";
+            h += `<tr><td class="small">${when(r.at)}</td><td>${esc(nameOf(r))}</td><td class="r"><span class="delta ${r.delta > 0 ? "up" : "down"}">${r.delta > 0 ? "+" : "−"}${num(Math.abs(r.delta))}</span>${field}</td><td class="r hide-sm muted">${r.kind === "inv" ? num(r.new_value) : ""}</td><td>${what}</td></tr>`;
+        });
+        document.getElementById("log").innerHTML = rows.length ? h : `<tr><td class="muted">No changes in this window yet. The log started on ${nice(DATA.logging_since)}; changes before that day aren't recorded.</td></tr>`;
+        document.getElementById("since").textContent = `Stock changes are recorded from ${RC.niceY(DATA.logging_since)}. Earlier history comes from orders and event stock, which is what "Where every unit is" uses.`;
+        document.querySelectorAll("#log .explain button").forEach(b => b.onclick = async () => {
+            const input = document.querySelector(`#log .explain input[data-id="${b.dataset.id}"]`);
+            if (!input.value.trim()) return input.focus();
+            b.disabled = true;
+            try { await RC.api("admin-stock-log", { body: { action: "explain", id: Number(b.dataset.id), reason: input.value } }); RC.toast("Saved"); load(); }
+            catch (e) { b.disabled = false; RC.toast(e.message); }
+        });
+    }
+
+    document.getElementById("a-go").onclick = async () => {
+        const sku = document.getElementById("a-sku").value, mode = document.getElementById("a-mode").value;
+        const qty = parseInt(document.getElementById("a-qty").value, 10), reason = document.getElementById("a-reason").value.trim();
+        const field = document.getElementById("a-field").value, msg = document.getElementById("a-msg");
+        if (!Number.isFinite(qty)) return msg.textContent = "Enter the number of units.";
+        if (!reason) return msg.textContent = "Write down why — that's the point of the log.";
+        const s = DATA.skus.find(x => x.sku === sku);
+        const now = field === "damaged" ? s.damaged : s.stock;
+        const after = mode === "set" ? qty : now + qty;
+        if (!confirm(`${label(s)}: ${field === "damaged" ? "damaged" : "on the shelf"} ${now} → ${Math.max(0, after)}. Save?`)) return;
+        const btn = document.getElementById("a-go"); btn.disabled = true;
+        try {
+            const r = await RC.api("admin-stock-log", { body: { action: "adjust", sku, mode, qty, reason, field } });
+            msg.textContent = `Saved. ${label(s)} is now ${r.value}${field === "damaged" ? " damaged" : " on the shelf"}.`;
+            document.getElementById("a-qty").value = ""; document.getElementById("a-reason").value = "";
+            load();
+        } catch (e) { msg.textContent = e.message; }
+        btn.disabled = false;
+    };
+
+    RC.boot({ title: "Stock log", onReady: load });
+</script>
+<script src="/javascript/admin-nav.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Cash runway — The Ritual Co. (Admin)</title>
+    <meta name="robots" content="noindex, nofollow"/>
+    <link rel="stylesheet" href="/css/admin-shell.css"/>
+    <style>
+        .set{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:12px;}
+        .set .field input{width:100%;}
+        .oo{display:grid;grid-template-columns:2fr 1fr 1fr 110px 32px;gap:8px;margin-bottom:6px;align-items:center;}
+        .oo .x{border:none;background:var(--soft);border-radius:8px;height:32px;cursor:pointer;}
+        .flow-in{color:var(--good);} .flow-out{color:var(--bad);}
+        .switch{display:flex;align-items:center;gap:8px;font-size:12.5px;}
+        .warnbox{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:14px;display:none;}
+        @media(max-width:700px){.oo{grid-template-columns:1fr 1fr;}}
+    </style>
+</head>
+<body>
+<div id="app">
+    <div class="main">
+        <div class="controls">
+            <h1>Cash runway</h1>
+            <span class="lbl">Money owed arrives</span>
+            <div class="seg" id="owedmode"><button data-m="promised" class="on">On promised date / 2 weeks</button><button data-m="none">Don't count it</button></div>
+        </div>
+        <div class="warnbox" id="warn"></div>
+        <div class="tiles" id="tiles"></div>
+
+        <div class="card">
+            <h2>Bank balance, next 6 months</h2>
+            <p class="sub">Starts from your bank balance and adds what sales leave in the bank each day, minus fixed costs and ads, plus the dated payments and collections below. Dashed line = your safety cushion.</p>
+            <div id="chart"></div>
+        </div>
+
+        <div class="grid2">
+            <div class="card">
+                <h2>Your numbers</h2>
+                <p class="sub">Update the bank balance whenever you check it. Everything else changes rarely.</p>
+                <div class="set">
+                    <div class="field"><label>Bank balance (₹)</label><input class="in" id="s-bal" type="number" placeholder="e.g. 350000"/></div>
+                    <div class="field"><label>As of</label><input class="in" id="s-asof" type="date"/></div>
+                    <div class="field"><label>Fixed costs / month</label><input class="in" id="s-fixed" type="number"/></div>
+                    <div class="field"><label>Meta ads / day</label><input class="in" id="s-meta" type="number"/></div>
+                    <div class="field"><label>Sales growth %</label><input class="in" id="s-growth" type="number" step="5"/></div>
+                    <div class="field"><label>Safety cushion (₹)</label><input class="in" id="s-cushion" type="number"/></div>
+                </div>
+                <label class="switch"><input type="checkbox" id="s-gst"/> Take GST off sales (switch on once import GST credit runs out)</label>
+                <div class="dr-sec">Dated payments and money coming in</div>
+                <div id="oneoffs"></div>
+                <div class="row" style="margin-top:8px"><button class="btn" id="add-oo">+ Add a payment</button><button class="btn dark" id="save">Save</button></div>
+                <p class="note">E.g. the Quadra balance, the customs and port bill when the shipment lands, GST or TDS payments, an event deposit coming in.</p>
+            </div>
+            <div class="card">
+                <h2>What a day of selling leaves you</h2>
+                <p class="sub" id="sales-sub"></p>
+                <table class="t" id="sales"></table>
+                <div class="dr-sec">Coming up (next 90 days)</div>
+                <table class="t" id="upcoming"></table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/javascript/admin-shell.js"></script>
+<script>
+    const { esc, inr, lakh, num, nice } = RC;
+    let DATA = null, S = null, OWED_MODE = "promised";
+    const WEEKS = 26;
+
+    async function load() {
+        try { DATA = await RC.api("admin-cash"); S = JSON.parse(JSON.stringify(DATA.settings)); fillForm(); render(); }
+        catch (e) { document.getElementById("chart").innerHTML = `<p class="err">Couldn't load: ${esc(e.message)}</p>`; }
+    }
+    const ids = { bank_balance: "s-bal", balance_as_of: "s-asof", fixed_per_month: "s-fixed", meta_per_day: "s-meta", sales_growth_pct: "s-growth", cushion: "s-cushion" };
+    function fillForm() {
+        Object.entries(ids).forEach(([k, id]) => { const el = document.getElementById(id); el.value = S[k] ?? ""; el.oninput = () => { S[k] = el.type === "date" ? el.value : (el.value === "" ? null : Number(el.value)); render(); }; });
+        const g = document.getElementById("s-gst"); g.checked = !!S.gst_cash; g.onchange = () => { S.gst_cash = g.checked; render(); };
+        drawOneOffs();
+    }
+    function drawOneOffs() {
+        document.getElementById("oneoffs").innerHTML = S.one_offs.map((o, i) => `<div class="oo">
+            <input class="in" data-i="${i}" data-k="label" value="${esc(o.label)}" placeholder="What"/>
+            <input class="in" data-i="${i}" data-k="amount" type="number" value="${o.amount || ""}" placeholder="₹"/>
+            <input class="in" data-i="${i}" data-k="date" type="date" value="${o.date || ""}"/>
+            <select class="in" data-i="${i}" data-k="dir"><option value="out"${o.dir !== "in" ? " selected" : ""}>Paying out</option><option value="in"${o.dir === "in" ? " selected" : ""}>Coming in</option></select>
+            <button class="x" data-del="${i}" aria-label="Remove">✕</button></div>`).join("") || `<p class="muted small">None yet.</p>`;
+        document.querySelectorAll("#oneoffs [data-k]").forEach(el => el.oninput = el.onchange = () => { const o = S.one_offs[el.dataset.i]; o[el.dataset.k] = el.dataset.k === "amount" ? Number(el.value) : el.value; render(); });
+        document.querySelectorAll("#oneoffs [data-del]").forEach(b => b.onclick = () => { S.one_offs.splice(Number(b.dataset.del), 1); drawOneOffs(); render(); });
+    }
+    document.getElementById("add-oo").onclick = () => { S.one_offs.push({ label: "", amount: null, date: RC.addDays(RC.today(), 30), dir: "out" }); drawOneOffs(); };
+    document.getElementById("save").onclick = async () => {
+        try { const d = await RC.api("admin-cash", { body: { settings: S } }); S = d.settings; DATA.settings = JSON.parse(JSON.stringify(S)); drawOneOffs(); render(); RC.toast("Saved"); }
+        catch (e) { RC.toast(e.message); }
+    };
+    document.querySelectorAll("#owedmode button").forEach(b => b.onclick = () => { document.querySelectorAll("#owedmode button").forEach(x => x.classList.toggle("on", x === b)); OWED_MODE = b.dataset.m; render(); });
+
+    // Day-by-day projection from the balance date
+    function project() {
+        const start = S.balance_as_of || RC.today();
+        const days = WEEKS * 7 + Math.max(0, RC.daysBetween(start, RC.today()));
+        const sale = (S.gst_cash ? DATA.sales.cash_per_day_after_gst : DATA.sales.cash_per_day) * (1 + (S.sales_growth_pct || 0) / 100);
+        const burn = (S.fixed_per_month || 0) / 30 + (S.meta_per_day || 0);
+        const events = [];
+        S.one_offs.filter(o => o.date && o.amount).forEach(o => events.push({ date: o.date, amount: o.dir === "in" ? o.amount : -o.amount, label: o.label || "Payment", kind: o.dir === "in" ? "in" : "out" }));
+        if (OWED_MODE !== "none") {
+            DATA.owed.forEach(r => events.push({ date: r.expected_on && r.expected_on >= start ? r.expected_on : RC.addDays(RC.today(), 14), amount: r.due, label: r.name + (r.expected_on ? "" : " (assumed)"), kind: "owed" }));
+            if (DATA.cod.amount) events.push({ date: RC.addDays(RC.today(), 10), amount: DATA.cod.amount, label: `COD remittance (${DATA.cod.orders} orders)`, kind: "owed" });
+        }
+        let bal = S.bank_balance || 0, low = { v: Infinity }, zero = null, under = null;
+        const pts = [];
+        for (let i = 0; i <= days; i++) {
+            const d = RC.addDays(start, i);
+            if (i > 0) bal += sale - burn;
+            events.filter(e => e.date === d).forEach(e => { bal += e.amount; });
+            if (bal < low.v) low = { v: bal, d };
+            if (zero == null && bal < 0) zero = d;
+            if (under == null && bal < (S.cushion || 0)) under = d;
+            pts.push({ d, v: bal });
+        }
+        return { pts, low, zero, under, sale, burn, events: events.sort((a, b) => a.date.localeCompare(b.date)), start };
+    }
+
+    function render() {
+        const pr = project(), net = pr.sale - pr.burn;
+        const warn = document.getElementById("warn");
+        warn.style.display = S.bank_balance == null ? "block" : "none";
+        warn.textContent = "Enter today's bank balance below to see your real runway. Until then the chart starts from ₹0.";
+        const tiles = [
+            ["", "Cash in the bank", inr(S.bank_balance), S.balance_as_of ? "as of " + nice(S.balance_as_of) : "date not set"],
+            [net >= 0 ? "good" : "bad", "Each day", (net >= 0 ? "+" : "") + inr(net), `${inr(pr.sale)} from sales − ${inr(pr.burn)} costs & ads`],
+            [pr.zero ? "bad" : "good", "Runs out", pr.zero ? nice(pr.zero) : "not in 6 months", pr.zero ? RC.daysBetween(RC.today(), pr.zero) + " days from today" : "stays above ₹0"],
+            [pr.low.v < (S.cushion || 0) ? "warn" : "", "Lowest point", lakh(pr.low.v), pr.low.d ? "around " + nice(pr.low.d) : ""],
+            ["", "Owed to you", lakh(DATA.owed.reduce((a, r) => a + r.due, 0) + DATA.cod.amount), `${DATA.owed.length} studio orders + COD`],
+        ];
+        document.getElementById("tiles").innerHTML = tiles.map(([c, k, v, d]) => `<div class="tile ${c}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
+        chart(pr);
+
+        const s = DATA.sales;
+        document.getElementById("sales-sub").textContent = `Website and Amazon, last ${s.days} days: ${s.orders} orders. Product cost isn't taken off — that stock is already paid for.`;
+        const row = (k, v, cls) => `<tr><td>${k}</td><td class="r ${cls || ""}">${v}</td></tr>`;
+        document.getElementById("sales").innerHTML =
+            row("Customers paid", inr(s.gross)) + (S.gst_cash ? row("GST", "−" + inr(s.gross - s.net_of_gst), "flow-out") : "") +
+            row("Packaging", "−" + inr(s.packaging), "flow-out") + row("Courier", "−" + inr(s.shipping), "flow-out") + row("Payment fees", "−" + inr(s.payment_fees), "flow-out") +
+            row("<b>Per day</b>", "<b>" + inr(S.gst_cash ? s.cash_per_day_after_gst : s.cash_per_day) + "</b>") +
+            (S.sales_growth_pct ? row(`With ${S.sales_growth_pct > 0 ? "+" : ""}${S.sales_growth_pct}% growth`, inr(pr.sale)) : "");
+        const soon = pr.events.filter(e => e.date >= RC.today() && e.date <= RC.addDays(RC.today(), 90));
+        document.getElementById("upcoming").innerHTML = soon.map(e => `<tr><td class="small">${nice(e.date)}</td><td>${esc(e.label)}</td><td class="r ${e.amount > 0 ? "flow-in" : "flow-out"}">${e.amount > 0 ? "+" : "−"}${inr(Math.abs(e.amount))}</td></tr>`).join("") || `<tr><td class="muted">Nothing dated.</td></tr>`;
+    }
+
+    function chart(pr) {
+        const W = 920, H = 260, L = 64, R = 16, T = 14, B = 28;
+        const pts = pr.pts.filter(p => p.d >= RC.today() || pr.pts.length < 10);
+        const vals = pts.map(p => p.v).concat([0, S.cushion || 0]);
+        let lo = Math.min(...vals), hi = Math.max(...vals); if (hi === lo) hi = lo + 1;
+        const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+        const x = i => L + i / Math.max(1, pts.length - 1) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+        let g = "";
+        for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4; g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#f0ebe4"/><text x="${L - 8}" y="${y(v) + 4}" font-size="10" fill="#a09890" text-anchor="end">${lakh(v)}</text>`; }
+        g += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="#a32d2d" stroke-width="1"/>`;
+        if (S.cushion) g += `<line x1="${L}" x2="${W - R}" y1="${y(S.cushion)}" y2="${y(S.cushion)}" stroke="#e0a43a" stroke-dasharray="5 4"/>`;
+        pts.forEach((p, i) => { if (p.d.endsWith("-01")) g += `<text x="${x(i)}" y="${H - 8}" font-size="10" fill="#a09890" text-anchor="middle">${new Date(p.d + "T12:00:00+05:30").toLocaleDateString("en-IN", { month: "short" })}</text><line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H - B}" stroke="#f6f2ed"/>`; });
+        const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
+        const area = line + `L${x(pts.length - 1)},${y(Math.max(lo, 0))}L${x(0)},${y(Math.max(lo, 0))}Z`;
+        g += `<path d="${area}" fill="#3a3330" opacity=".06"/><path d="${line}" fill="none" stroke="#3a3330" stroke-width="2"/>`;
+        pr.events.forEach(e => { const i = pts.findIndex(p => p.d === e.date); if (i < 0) return; g += `<circle cx="${x(i)}" cy="${y(pts[i].v)}" r="4" fill="${e.amount > 0 ? "#2f7a3a" : "#a32d2d"}" stroke="#fff" stroke-width="1.5"><title>${esc(e.label)}: ${inr(e.amount)}</title></circle>`; });
+        if (pr.zero) { const i = pts.findIndex(p => p.d === pr.zero); if (i >= 0) g += `<text x="${x(i)}" y="${y(0) - 8}" font-size="11" fill="#a32d2d" text-anchor="middle">₹0 on ${nice(pr.zero)}</text>`; }
+        document.getElementById("chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg>`;
+    }
+
+    RC.boot({ title: "Cash runway", onReady: load });
+</script>
+<script src="/javascript/admin-nav.js" defer></script>
+</body>
+</html>

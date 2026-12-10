@@ -59,6 +59,7 @@
         .s-critical{background:var(--bad-bg);} .s-critical .chip{background:#fff;color:var(--bad);border:1px solid #f0c4c4;}
         .s-low{background:var(--warn-bg);} .s-low .chip{background:#fff;color:var(--warn);border:1px solid #f0dcb4;}
         .s-healthy{background:var(--good-bg);} .s-healthy .chip{background:#fff;color:var(--good);border:1px solid #cfe2c5;}
+        .s-launching{background:#eef2f7;} .s-launching .chip{background:#fff;color:#4f6685;border:1px solid #d3dce8;}
         .s-slow{background:var(--slow-bg);} .s-slow .chip{background:#fff;color:var(--slow);border:1px solid #e1d9cf;}
         .cell .meta{font-size:11px;color:var(--ink2);margin-top:6px;display:flex;justify-content:space-between;gap:6px;}
         .cell svg{display:block;width:100%;height:30px;margin-top:6px;}
@@ -184,8 +185,8 @@
     const nice = ymd => ymd ? new Date(ymd + "T12:00:00+05:30").toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—";
     const CH = { website: "Website", studio: "Studios", event: "Events", gift: "Creator gifts", replacement: "Replacements", amazon: "Amazon" };
     const CHC = { website: "var(--ch-website)", studio: "var(--ch-studio)", event: "var(--ch-event)", gift: "var(--ch-gift)", replacement: "var(--ch-replacement)", amazon: "var(--ch-amazon)" };
-    const STATUS = { sold_out: "Sold out", critical: "Critical", low: "Low", healthy: "Healthy", slow: "Not moving" };
-    const STATUS_COL = { sold_out: "#a32d2d", critical: "#d9534f", low: "#e9b44c", healthy: "#8cbf7a", slow: "#cfc6bb" };
+    const STATUS = { sold_out: "Sold out", critical: "Critical", low: "Low", healthy: "Healthy", slow: "Not moving", launching: "Launching" };
+    const STATUS_COL = { sold_out: "#a32d2d", critical: "#d9534f", low: "#e9b44c", healthy: "#8cbf7a", slow: "#cfc6bb", launching: "#9db0c8" };
 
     // ── Auth (same session as the other admin pages) ──
     async function unlock() {
@@ -223,7 +224,8 @@
         const perDay = BASIS === "retail" ? s.per_day_retail : s.per_day;
         const cover = perDay > 0 ? Math.round(s.stock / perDay) : null;
         let status = "healthy";
-        if (s.stock === 0) status = "sold_out";
+        if (s.stock === 0 && !s.last_out && s.incoming_qty) status = "launching";
+        else if (s.stock === 0) status = "sold_out";
         else if (cover !== null && cover <= t.critical) status = "critical";
         else if (cover !== null && cover <= t.low) status = "low";
         else if (cover === null || cover > t.slow) status = "slow";
@@ -231,6 +233,7 @@
         return { perDay, cover, status, runsOut };
     }
     const shift = (ymd, n) => { const d = new Date(ymd + "T12:00:00+05:30"); d.setDate(d.getDate() + n); return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }); };
+    const v_launch = s => s.stock === 0 && !s.last_out && s.incoming_qty > 0;
     const allSkus = () => DATA.products.flatMap(p => p.skus.map(s => ({ ...s, pname: p.name })));
 
     function render() {
@@ -245,7 +248,7 @@
         const overall = perDay > 0 ? Math.round(T.units / perDay) : null;
         const inc = DATA.products.flatMap(p => p.skus).flatMap(s => s.incoming);
         const eta = inc.length ? inc.map(i => i.eta).sort()[0] : null;
-        const seg = ["sold_out", "critical", "low", "healthy", "slow"].map(k => `<span style="width:${n(k) / skus.length * 100}%;background:${STATUS_COL[k]}" title="${STATUS[k]}: ${n(k)}"></span>`).join("");
+        const seg = ["sold_out", "critical", "low", "healthy", "slow", "launching"].map(k => `<span style="width:${n(k) / skus.length * 100}%;background:${STATUS_COL[k]}" title="${STATUS[k]}: ${n(k)}"></span>`).join("");
         const tiles = [
             ["On the shelf", num(T.units), `${num(T.skus)} SKUs${T.damaged ? ` · ${T.damaged} damaged` : ""}`],
             ["Retail value", inr(T.retail_value), "if everything sold at full price (incl. GST)"],
@@ -253,7 +256,7 @@
             ["Units out", num(T.out_30), `last ${DATA.velocity_days} days · ${num(T.out_7)} this week`],
             ["Overall runway", overall == null ? "—" : overall + " days", `at ${perDay.toFixed(1)} units a day`],
             ["Needs attention", num(n("sold_out") + n("critical") + n("low")), `${n("sold_out")} sold out · ${n("critical")} critical · ${n("low")} low<div class="riskbar">${seg}</div>`],
-            ["Arriving", num(T.incoming), eta ? `expected around ${nice(eta)}` : "nothing on order"],
+            ["Arriving", num(T.incoming), eta ? `${T.incoming_retail_value ? inr(T.incoming_retail_value) + " at retail" + (DATA.role === "owner" && T.incoming_value ? " · " + inr(T.incoming_value) + " at cost" : "") + " · " : ""}expected around ${nice(eta)}` : "nothing on order"],
         ];
         document.getElementById("tiles").innerHTML = tiles.map(([k, v, d]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
     }
@@ -275,7 +278,7 @@
                 const s = p.skus.find(x => x.colour === c);
                 if (!s) { h += `<div class="cell empty" data-colour="${cname}"><div class="meta" style="margin-top:0">Not made in ${cname}</div></div>`; return; }
                 const v = view(s);
-                const tag = v.status === "sold_out" ? "Sold out" : v.cover == null ? "Not moving" : v.cover > 365 ? "1 yr+" : `${v.cover} days`;
+                const tag = v.status === "launching" ? "Launching" : v.status === "sold_out" ? "Sold out" : v.cover == null ? "Not moving" : v.cover > 365 ? "1 yr+" : `${v.cover} days`;
                 h += `<div class="cell s-${v.status}" data-colour="${cname}" onclick="openSku('${s.sku}')" title="${esc(p.name)} · ${cname}">
                     <span class="sw" style="background:${hex}"></span>
                     <div class="top"><div class="n">${num(s.stock)}<small>left</small></div><span class="chip">${tag}</span></div>
@@ -289,7 +292,7 @@
     }
 
     function renderRunway() {
-        const skus = allSkus().map(s => ({ ...s, v: view(s) })).sort((a, b) => (a.v.cover ?? 1e9) - (b.v.cover ?? 1e9) || a.stock - b.stock);
+        const skus = allSkus().filter(s => !v_launch(s)).map(s => ({ ...s, v: view(s) })).sort((a, b) => (a.v.cover ?? 1e9) - (b.v.cover ?? 1e9) || a.stock - b.stock);
         const CAP = 120, rowH = 22, labelW = 210, W = 900, chartW = W - labelW - 70;
         const inc = DATA.products.flatMap(p => p.skus).flatMap(s => s.incoming);
         const eta = inc.length ? inc.map(i => i.eta).sort()[0] : null;
@@ -304,7 +307,7 @@
             g += `<g style="cursor:pointer" onclick="openSku('${s.sku}')">
                 <text x="${labelW - 10}" y="${y + 12}" font-size="11.5" fill="#5a4f48" text-anchor="end">${esc(s.pname.replace("The Ritual ", "").replace("Capsule ", ""))} · ${esc(s.colour_name)}</text>
                 <rect x="${labelW}" y="${y + 3}" width="${Math.max(2, w)}" height="${rowH - 8}" rx="4" fill="${d == null ? "url(#hatch)" : hex}" stroke="${STATUS_COL[s.v.status]}" stroke-width="${["sold_out", "critical", "low"].includes(s.v.status) ? 1.5 : 0}"/>
-                <text x="${labelW + Math.max(2, w) + 6}" y="${y + 12}" font-size="11" fill="${["sold_out", "critical"].includes(s.v.status) ? "#a32d2d" : "#1a1714"}">${s.stock === 0 ? "sold out" : d == null ? "not moving" : d + "d · " + num(s.stock) + " left"}</text>
+                <text x="${labelW + Math.max(2, w) + 6}" y="${y + 12}" font-size="11" fill="${["sold_out", "critical"].includes(s.v.status) ? "#a32d2d" : "#1a1714"}">${v_launch(s) ? "launching · " + num(s.incoming_qty) + " on order" : s.stock === 0 ? "sold out" : d == null ? "not moving" : d + "d · " + num(s.stock) + " left"}</text>
             </g>`;
         });
         if (etaDays != null && etaDays > 0) g += `<line x1="${x(etaDays)}" x2="${x(etaDays)}" y1="18" y2="${H}" stroke="#3a3330" stroke-dasharray="4 3"/><text x="${x(etaDays) + 4}" y="${H - 4}" font-size="10.5" fill="#3a3330">next shipment ~${nice(eta)}</text>`;

@@ -24,6 +24,13 @@ const PRODUCTS = [
     { id: "yoga-block", name: "The Ritual Block" },
     { id: "yoga-belt", name: "The Ritual Belt" },
     { id: "grip-socks", name: "The Ritual Socks" },
+    // Upcoming launches (stock 0 until the Quadra order lands)
+    { id: "weighted-ring-1", name: "Weighted Ring 5 lb" },
+    { id: "weighted-ring-2", name: "Weighted Ring 8 lb" },
+    { id: "weighted-ring-3", name: "Weighted Ring 10 lb" },
+    { id: "barbell-curve-7.5kg", name: "The Ritual Bar" },
+    { id: "resistance-bands", name: "The Ritual Bands" },
+    { id: "resistance-loops", name: "The Ritual Loops" },
 ];
 
 const OUT_STATUSES = ["paid", "cod_unpaid", "shipped", "delivered", "gifted"];
@@ -59,6 +66,8 @@ const qtyOf = l => Number(l.quantity ?? l.qty ?? 1) || 1;
 
 // Every physical unit in one order line: [{product_id, colour, qty}]
 function unitsOf(line) {
+    // Sold or lent out of the event pool: those pieces were never on the shelf.
+    if (line.from_event_pool) return [];
     const n = qtyOf(line);
     const lineColour = normColour(line.color);
     if (Array.isArray(line.kit_components) && line.kit_components.length) {
@@ -154,7 +163,8 @@ function inventoryInsights(inventory, orders, costs, opts = {}) {
         const perDayRetail = s.out_30_retail / vDays;
         const cover = perDay > 0 ? Math.round(s.stock / perDay) : null; // null = nothing moving
         let status = "healthy";
-        if (s.stock === 0) status = "sold_out";
+        if (s.stock === 0 && !s.last_out && s.incoming.length) status = "launching"; // never stocked, first units on order
+        else if (s.stock === 0) status = "sold_out";
         else if (cover !== null && cover <= CRITICAL_DAYS) status = "critical";
         else if (cover !== null && cover <= LOW_DAYS) status = "low";
         else if (cover === null || cover > OVERSTOCK_DAYS) status = "slow";
@@ -165,6 +175,8 @@ function inventoryInsights(inventory, orders, costs, opts = {}) {
             days_cover_retail: perDayRetail > 0 ? Math.round(s.stock / perDayRetail) : null,
             runs_out_on: cover !== null && s.stock > 0 ? addDays(today, cover) : null,
             incoming_qty: incomingQty,
+            incoming_value: s.unit_cost != null ? Math.round(s.unit_cost * incomingQty) : null,
+            incoming_retail_value: s.unit_price != null ? Math.round(s.unit_price * incomingQty) : null,
             stock_value: s.unit_cost != null ? Math.round(s.unit_cost * s.stock) : null,
             retail_value: s.unit_price != null ? Math.round(s.unit_price * s.stock) : null,
         };
@@ -199,6 +211,8 @@ function inventoryInsights(inventory, orders, costs, opts = {}) {
             out_30: list.reduce((a, s) => a + s.out_30, 0),
             out_90: list.reduce((a, s) => a + s.out_90, 0),
             incoming: list.reduce((a, s) => a + s.incoming_qty, 0),
+            incoming_value: list.reduce((a, s) => a + (s.incoming_value || 0), 0),
+            incoming_retail_value: list.reduce((a, s) => a + (s.incoming_retail_value || 0), 0),
             sold_out: list.filter(s => s.status === "sold_out").length,
             critical: list.filter(s => s.status === "critical").length,
             low: list.filter(s => s.status === "low").length,

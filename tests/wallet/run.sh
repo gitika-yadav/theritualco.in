@@ -32,6 +32,11 @@ got="$(cat "$DIR/r1" "$DIR/r2" | sort -n | tr '\n' ' ')"
 if [ "$got" = "0 2000 " ]; then echo "  ok  concurrent checkouts: one gets ₹20, the other ₹0"; else echo "FAIL concurrent checkouts: $got"; exit 1; fi
 echo "ALL WALLET DATABASE TESTS PASSED"
 
+# Stock change log (planning pages migration), twice to check it re-runs cleanly.
+"${PSQL[@]}" -c "alter table public.inventory add column if not exists damaged integer default 0;"
+for i in 1 2; do "${PSQL[@]}" -f "$ROOT/supabase/migrations/20261211_planning_pages.sql"; done
+PGOPTIONS="" "${PSQL[@]}" -f "$ROOT/tests/stock-log/stock_log_test.sql" 2>&1 | grep -E 'ok  |FAIL|ERROR' | sed -E 's/^psql:[^ ]+ NOTICE:  /  /'
+
 # Netlify functions end to end against the same database.
 export WALLET_PSQL="[\"$PG_BIN/psql\",\"-h\",\"$DIR\",\"-p\",\"$PORT\",\"-U\",\"postgres\",\"-d\",\"postgres\",\"-X\",\"-q\"]"
 cd "$ROOT" && node --test --test-reporter=spec tests/wallet/functions.test.js tests/wallet/cancel.test.js tests/wallet/checkout-browser.test.js tests/wallet/admin-cancel-browser.test.js
@@ -45,3 +50,4 @@ node tests/payments/settle.test.js
 node tests/admin/kit-pack.test.js
 node tests/analytics/margins.test.js
 node tests/inventory/insights.test.js
+node tests/planning/planning.test.js

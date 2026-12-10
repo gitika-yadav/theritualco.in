@@ -47,4 +47,16 @@ ok("a colour never stocked or sold is not shown; a sold-out colour is", () => {
     assert.strictEqual(r2.products.find(p => p.id === "yoga-block").skus[0].status, "sold_out");
 });
 
+ok("a never-stocked launch with units on order shows as launching, valued at cost and retail", () => {
+    const inv3 = [{ product_id: "resistance-loops", color: "Pink", sku: "LOP-PNK-SET", stock: 0, active: false, price_paise: 149900 }];
+    const r = inventoryInsights(inv3, [], [{ product_id: "resistance-loops", landed_cost_paise: 52800 }], {
+        today: "2026-12-10", incoming: [{ product_id: "resistance-loops", colour: "Pink", qty: 20, eta: "2027-01-20", ref: "PO" }],
+    });
+    const s = r.products.find(p => p.id === "resistance-loops").skus[0];
+    assert.strictEqual(s.status, "launching");
+    assert.strictEqual(r.totals.sold_out, 0);
+    assert.strictEqual(r.totals.incoming_retail_value, 29980);
+    assert.strictEqual(r.totals.incoming_value, 10560);
+});
+
 console.log(`${n} checks passed`);
