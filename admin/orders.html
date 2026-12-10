@@ -358,11 +358,25 @@
     // Orders now hold multiple line items in a JSONB array. This condenses them
     // into a short readable string for the table row, e.g.
     // "Capsule Dumbbells · Black × 1" or "Capsule Dumbbells + 2 more (3 items)"
+    // Packers think in colour names, the database stores short ones.
+    const COLOUR_LABEL = { Coffee: "Oat Latte", Cream: "Vanilla Cream", Pink: "Strawberry Milk", Black: "Onyx Black" };
+    const colourLabel = c => (c && COLOUR_LABEL[c]) ? `${COLOUR_LABEL[c]}` : (c || "");
+    // A kit line holds its pieces in kit_components; list them so the box can be packed.
+    function kitPieces(i) {
+        const kitQty = Number(i.quantity ?? i.qty ?? 1) || 1;
+        return (i.kit_components || []).map(k => ({
+            name: String(k.product_name || k.product_id || "—").replace(/\s*\(from [^)]*\)\s*$/, ""),
+            weight: k.weight && !/^standard$/i.test(k.weight) ? k.weight : "",
+            colour: colourLabel(k.color),
+            qty: (Number(k.quantity) || 1) * kitQty,
+        }));
+    }
     function itemsSummary(items) {
         if (!items || items.length === 0) return "—";
         if (items.length === 1) {
             const i = items[0];
-            return `${i.product_name || "—"}${i.color ? ` · ${i.color}` : ""}${((i.quantity ?? i.qty) > 1) ? ` × ${i.quantity ?? i.qty}` : ""}`;
+            const pieces = i.is_kit && (i.kit_components || []).length ? ` (${kitPieces(i).reduce((n, k) => n + k.qty, 0)} pieces)` : "";
+            return `${i.product_name || "—"}${i.color ? ` · ${colourLabel(i.color)}` : ""}${((i.quantity ?? i.qty) > 1) ? ` × ${i.quantity ?? i.qty}` : ""}${pieces}`;
         }
         const first = items[0];
         return `${first.product_name} + ${items.length - 1} more (${items.length} items)`;
@@ -1026,7 +1040,11 @@
     <div class="detail-section">
       <div class="detail-section-title">Order (${(o.items || []).length} item${(o.items || []).length === 1 ? "" : "s"})</div>
      ${(o.items || []).map(i => `
-  <div class="detail-row"><span class="detail-key">${i.product_name || "—"}</span><span class="detail-val">${i.weight || ""}${i.weight && i.color ? " · " : ""}${i.color || ""} × ${i.quantity ?? i.qty ?? 1}</span></div>
+  <div class="detail-row"><span class="detail-key">${i.product_name || "—"}</span><span class="detail-val">${i.weight || ""}${i.weight && i.color ? " · " : ""}${colourLabel(i.color)} × ${i.quantity ?? i.qty ?? 1}</span></div>
+  ${i.is_kit && (i.kit_components || []).length ? `<div class="kit-pack" style="margin:2px 0 10px 12px;padding:8px 10px;border-left:2px solid #d8cbbd;background:#faf6f1;border-radius:4px;">
+    <div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#8a7f76;margin-bottom:4px;">Pack in this kit</div>
+    ${kitPieces(i).map(k => `<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:2px 0;cursor:pointer;"><input type="checkbox"> <span>${escHtml(k.name)}${k.weight ? ` · ${escHtml(k.weight)}` : ""}${k.colour ? ` · ${escHtml(k.colour)}` : ""} × ${k.qty}</span></label>`).join("")}
+  </div>` : ""}
   ${i.sku ? `<div class="detail-row"><span class="detail-key" style="font-size:11px;color:#a09890;">SKU</span><span class="detail-val" style="font-size:11px;font-family:monospace;color:#a09890;">${i.sku}</span></div>` : ""}
 `).join("")}
       <div class="detail-row"><span class="detail-key">Amount</span><span class="detail-val">${amount}</span></div>
