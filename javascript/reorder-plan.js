@@ -18,10 +18,13 @@
     const daysBetween = (a, b) => Math.round((new Date(b + "T12:00:00+05:30") - new Date(a + "T12:00:00+05:30")) / 864e5);
 
     function planSku(s, p, today) {
+        // India-made products (socks, belts) have their own, much shorter lead time and no import costs.
+        const local = (p.localProducts || []).includes(s.product_id);
+        const lead = local && p.localLeadDays != null ? p.localLeadDays : p.leadDays;
         const rate = (p.basis === "retail" ? s.per_day_retail : s.per_day) * (1 + (p.growthPct || 0) / 100);
         const incoming = s.incoming_qty || 0;
         const eta = incoming && s.incoming && s.incoming.length ? s.incoming.map(i => i.eta).sort()[0] : null;
-        const base = { sku: s.sku, product_id: s.product_id, colour: s.colour, colour_name: s.colour_name, hex: s.hex,
+        const base = { local, lead_days: lead, sku: s.sku, product_id: s.product_id, colour: s.colour, colour_name: s.colour_name, hex: s.hex,
             stock: s.stock, incoming, eta, rate: Math.round(rate * 100) / 100, unit_cost: s.unit_cost, unit_price: s.unit_price };
         if (!(rate > 0)) {
             return { ...base, urgency: s.status === "launching" ? "launching" : "idle", qty: 0 };
@@ -31,12 +34,12 @@
         // A gap: today's shelf runs out before the shipment lands.
         const gap = etaDays != null && shelfDays < etaDays ? Math.round(etaDays - shelfDays) : 0;
         const runsOutIn = etaDays != null && shelfDays < etaDays ? etaDays + incoming / rate : (s.stock + incoming) / rate;
-        const orderByIn = runsOutIn - p.leadDays - p.safetyDays;
+        const orderByIn = runsOutIn - lead - p.safetyDays;
         const orderDay = Math.max(0, orderByIn);
         // Units sold by day t (nothing sells while the shelf is empty waiting for a shipment).
         const soldBy = t => gap ? (t <= shelfDays ? rate * t : t <= etaDays ? s.stock : Math.min(s.stock + incoming, s.stock + rate * (t - etaDays)))
                                : Math.min(s.stock + incoming, rate * t);
-        const leftAtArrival = Math.max(0, s.stock + incoming - soldBy(orderDay + p.leadDays));
+        const leftAtArrival = Math.max(0, s.stock + incoming - soldBy(orderDay + lead));
         let qty = Math.max(0, rate * (p.coverDays + p.safetyDays) - leftAtArrival);
         const round = p.roundTo || 1;
         qty = Math.ceil(qty / round) * round;
@@ -46,9 +49,9 @@
             ...base, gap, gap_from: gap ? addDays(today, shelfDays) : null,
             runs_out_in: Math.round(runsOutIn), runs_out_on: addDays(today, runsOutIn),
             order_by_in: Math.round(orderByIn), order_by: addDays(today, orderByIn),
-            arrives_on: addDays(today, orderDay + p.leadDays), qty, urgency,
+            arrives_on: addDays(today, orderDay + lead), qty, urgency,
             landed: s.unit_cost != null ? Math.round(qty * s.unit_cost) : null,
-            supplier: s.unit_cost != null ? Math.round((qty * s.unit_cost) / LANDED_TO_EXW) : null,
+            supplier: s.unit_cost != null ? Math.round((qty * s.unit_cost) / (local ? 1 : LANDED_TO_EXW)) : null,
             retail: s.unit_price != null ? Math.round(qty * s.unit_price) : null,
         };
     }

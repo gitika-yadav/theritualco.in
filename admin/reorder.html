@@ -27,7 +27,7 @@
         <div class="controls">
             <h1>Reorder planner</h1>
             <span class="lbl">Speed from last</span>
-            <div class="seg" id="vel"><button data-v="30" class="on">30 days</button><button data-v="60">60 days</button></div>
+            <div class="seg" id="vel"><button data-v="7">7 days</button><button data-v="14">14 days</button><button data-v="30" class="on">30 days</button><button data-v="60">60 days</button></div>
             <span class="lbl">Count</span>
             <div class="seg" id="basis"><button data-b="all" class="on">All orders</button><button data-b="retail">Website only</button></div>
         </div>
@@ -36,7 +36,8 @@
             <h2>Your assumptions</h2>
             <p class="sub">Move these and every date and quantity below updates. They're saved on this device.</p>
             <div class="knobs">
-                <div class="knob"><label>Lead time <b id="v-lead"></b></label><input type="range" id="k-lead" min="30" max="150" step="5"/><div class="hint">From paying the supplier to stock on your shelf (production + sea + customs).</div></div>
+                <div class="knob"><label>Lead time, imports <b id="v-lead"></b></label><input type="range" id="k-lead" min="30" max="150" step="5"/><div class="hint">From paying the supplier to stock on your shelf (production + sea + customs).</div></div>
+                <div class="knob"><label>Lead time, made in India <b id="v-local"></b></label><input type="range" id="k-local" min="5" max="60" step="5"/><div class="hint">Grip socks and belts.</div></div>
                 <div class="knob"><label>Safety buffer <b id="v-safety"></b></label><input type="range" id="k-safety" min="0" max="60" step="7"/><div class="hint">Stock you still want left when the new order lands.</div></div>
                 <div class="knob"><label>Each order lasts <b id="v-cover"></b></label><input type="range" id="k-cover" min="30" max="240" step="15"/><div class="hint">How long one reorder should keep you stocked.</div></div>
                 <div class="knob"><label>Sales growth <b id="v-growth"></b></label><input type="range" id="k-growth" min="-50" max="200" step="10"/><div class="hint">If ads or a launch will lift sales, plan for it.</div></div>
@@ -71,13 +72,14 @@
     // Far-off dates carry the year so "30 Nov" can't be read as this November.
     const nice = ymd => !ymd ? "—" : RC.daysBetween(RC.today(), ymd) > 300 ? new Date(ymd + "T12:00:00+05:30").toLocaleDateString("en-IN", { month: "short", year: "numeric" }) : RC.nice(ymd);
     let DATA = null, VEL = 30, BASIS = "all", EDITS = {};
-    const DEF = { leadDays: 75, safetyDays: 21, coverDays: 120, growthPct: 0, minQty: 0 };
+    const DEF = { leadDays: 75, localLeadDays: 15, safetyDays: 21, coverDays: 120, growthPct: 0, minQty: 0 };
+    const LOCAL = ["grip-socks", "yoga-belt"]; // made in India: short lead time, no import costs
     let P = Object.assign({}, DEF);
     try { Object.assign(P, JSON.parse(localStorage.getItem("rc_reorder") || "{}")); } catch (e) {}
     const URG = { now: "Order now", soon: "Within 30 days", later: "In 1–3 months", fine: "Covered", idle: "Not moving", launching: "Launching" };
     const URG_COL = { now: "#a32d2d", soon: "#e0a43a", later: "#7d93b0", fine: "#8cbf7a", idle: "#cfc6bb", launching: "#9db0c8" };
 
-    const knobs = [["lead", "leadDays", v => v + " days"], ["safety", "safetyDays", v => v + " days"], ["cover", "coverDays", v => v + " days"], ["growth", "growthPct", v => (v > 0 ? "+" : "") + v + "%"], ["min", "minQty", v => v ? v + " pcs" : "none"]];
+    const knobs = [["lead", "leadDays", v => v + " days"], ["local", "localLeadDays", v => v + " days"], ["safety", "safetyDays", v => v + " days"], ["cover", "coverDays", v => v + " days"], ["growth", "growthPct", v => (v > 0 ? "+" : "") + v + "%"], ["min", "minQty", v => v ? v + " pcs" : "none"]];
     knobs.forEach(([id, key, fmt]) => {
         const el = document.getElementById("k-" + id);
         el.value = P[key];
@@ -96,8 +98,8 @@
     }
 
     function plan() {
-        const out = ReorderPlan.plan(DATA.products, Object.assign({ basis: BASIS, roundTo: 10 }, P), DATA.today);
-        out.rows.forEach(r => { if (EDITS[r.sku] != null) { r.qty = EDITS[r.sku]; r.landed = r.unit_cost != null ? r.qty * r.unit_cost : null; r.supplier = r.unit_cost != null ? Math.round(r.qty * r.unit_cost / ReorderPlan.LANDED_TO_EXW) : null; r.retail = r.unit_price != null ? r.qty * r.unit_price : null; } });
+        const out = ReorderPlan.plan(DATA.products, Object.assign({ basis: BASIS, roundTo: 10, localProducts: LOCAL }, P), DATA.today);
+        out.rows.forEach(r => { if (EDITS[r.sku] != null) { r.qty = EDITS[r.sku]; r.landed = r.unit_cost != null ? r.qty * r.unit_cost : null; r.supplier = r.unit_cost != null ? Math.round(r.qty * r.unit_cost / (r.local ? 1 : ReorderPlan.LANDED_TO_EXW)) : null; r.retail = r.unit_price != null ? r.qty * r.unit_price : null; } });
         return out;
     }
 
@@ -117,7 +119,7 @@
             ["", "Next date to order by", next ? nice(next.order_by) : "—", next ? `${esc(next.product)} · ${esc(next.colour_name)} (after the overdue ones)` : "nothing coming up"],
         ];
         document.getElementById("tiles").innerHTML = tiles.map(([c, k, v, d]) => `<div class="tile ${c}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
-        document.getElementById("money-note").textContent = owner ? "Supplier = roughly what you pay Quadra (landed cost ÷ 1.4); landed = with freight, duty and port charges." : "";
+        document.getElementById("money-note").textContent = owner ? "Supplier = roughly what you pay Quadra (landed cost ÷ 1.4); landed = with freight, duty and port charges. Socks and belts are made in India, so supplier = landed." : "";
         renderTimeline(rows);
         renderTable(rows, owner);
         document.getElementById("foot").textContent = `Speed = units out per day over the last ${DATA.velocity_days} days (${BASIS === "retail" ? "website and Amazon only" : "every channel: website, Amazon, studios, gifts and event gifts"}). Stock you've set aside for events isn't counted as sellable. Launch products have no sales history yet — use the waitlist page to size their next order.`;
@@ -148,7 +150,7 @@
         let h = `<tr><th>Colour</th><th class="r">Shelf</th><th class="r hide-sm">On order</th><th class="r">Per day</th><th>Runs out</th><th>Order by</th><th class="r">Order qty</th>${owner ? `<th class="r hide-sm">To supplier</th><th class="r hide-sm">Landed</th>` : ""}<th class="r hide-sm">At retail</th></tr>`;
         Object.entries(byProduct).forEach(([p, list]) => {
             const q = list.reduce((a, r) => a + (r.qty || 0), 0);
-            h += `<tr class="prod-row"><td colspan="6">${esc(p)}</td><td class="r">${num(q)}</td>${owner ? `<td class="r hide-sm">${inr(list.reduce((a, r) => a + (r.supplier || 0), 0))}</td><td class="r hide-sm">${inr(list.reduce((a, r) => a + (r.landed || 0), 0))}</td>` : ""}<td class="r hide-sm">${inr(list.reduce((a, r) => a + (r.retail || 0), 0))}</td></tr>`;
+            h += `<tr class="prod-row"><td colspan="6">${esc(p)}${list[0] && list[0].local ? ` <span class="chip c-good">Made in India · ${list[0].lead_days}-day lead time</span>` : ""}</td><td class="r">${num(q)}</td>${owner ? `<td class="r hide-sm">${inr(list.reduce((a, r) => a + (r.supplier || 0), 0))}</td><td class="r hide-sm">${inr(list.reduce((a, r) => a + (r.landed || 0), 0))}</td>` : ""}<td class="r hide-sm">${inr(list.reduce((a, r) => a + (r.retail || 0), 0))}</td></tr>`;
             list.forEach(r => {
                 const moving = r.runs_out_in != null;
                 h += `<tr>
