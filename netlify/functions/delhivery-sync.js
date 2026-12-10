@@ -71,7 +71,7 @@ async function fetchStatuses(awbs) {
 // weight Delhivery charged (from tracking) so it matches the invoice; GST is left out
 // because it's claimed back as input credit.
 const ORIGIN_PIN = process.env.DELHIVERY_ORIGIN_PIN || "110012";
-const COST_BATCH = 40;
+const COST_BATCH = 24;
 
 async function fetchShipments(awbs) {
     const out = {};
@@ -130,22 +130,27 @@ async function recordCourierCosts(dry) {
     if (error) throw error;
     if (!rows || !rows.length) return [];
     const ships = await fetchShipments(rows.map(o => String(o.tracking_number).trim()));
+    // Price shipments 8 at a time so the run finishes inside Netlify's time limit.
     const done = [];
-    for (const o of rows) {
+    const one = async o => {
         const sh = ships[String(o.tracking_number).trim()];
         const pin = pinOf(o, sh);
-        if (!pin) continue;
+        if (!pin) return;
         const grams = chargedGrams(o, sh);
-        const cod = o.payment_method === "cod" ? Math.max(0, Math.round(((o.amount_paise || 0) - (o.amount_paid_paise || 0)) / 100)) : 0;
+        const returned = ["rto", "returned"].includes(o.status);
+        const cod = o.payment_method === "cod" && !returned ? Math.max(0, Math.round(((o.amount_paise || 0) - (o.amount_paid_paise || 0)) / 100)) : 0;
         try {
-            const fwd = await quote({ ss: "Delivered", pin, grams, cod: ["rto", "returned"].includes(o.status) ? 0 : cod });
-            const back = ["rto", "returned"].includes(o.status) ? await quote({ ss: "RTO", pin, grams, cod: 0 }) : null;
+            const [fwd, back] = await Promise.all([
+                quote({ ss: "Delivered", pin, grams, cod }),
+                returned ? quote({ ss: "RTO", pin, grams, cod: 0 }) : Promise.resolve(null),
+            ]);
             const total = fwd.amount + (back ? back.amount : 0);
             const detail = { forward: fwd.amount, cod_charge: fwd.cod_charge, rto: back ? back.amount : 0, grams, pin, zone: fwd.zone, charged_weight_from: sh && sh.ChargedWeight ? "delhivery" : "packed" };
             if (!dry) await supabase.from("orders").update({ shipping_cost_paise: Math.round(total * 100), shipping_cost_detail: detail, shipping_cost_at: new Date().toISOString() }).eq("id", o.id);
             done.push({ awb: o.tracking_number, rupees: Math.round(total) });
         } catch (e) { console.error("[COURIER_COST]", o.tracking_number, e.message); }
-    }
+    };
+    for (let i = 0; i < rows.length; i += 8) await Promise.all(rows.slice(i, i + 8).map(one));
     return done;
 }
 
