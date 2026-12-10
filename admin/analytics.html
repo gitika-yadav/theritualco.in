@@ -328,7 +328,7 @@
             ${row("− Product cost (landed)", c => minus(c.product_cost))}
             ${row("CM1", c => inr(c.cm1) + pc(c.cm1_pct), { cm: 1 })}
             ${row("− Packaging", c => minus(c.packaging))}
-            ${row("− Shipping (estimate)", c => minus(c.shipping))}
+            ${row("− Delhivery shipping", c => minus(c.shipping))}
             ${row("− Payment & COD fees", c => minus(c.payment_fees))}
             ${row("CM2", c => inr(c.cm2) + pc(c.cm2_pct), { cm: 1 })}
             ${row("− Meta ads", only("ads", c => minus(c.ad_spend)))}
@@ -339,7 +339,8 @@
             ${row("CM3 per order", c => c.per_order ? inr(c.per_order.cm3) : "—")}
           </tbody></table>
           ${m.missing_costs.length ? `<p class="sub" style="color:#b4563a;margin-top:10px;">No cost entered yet for: ${m.missing_costs.map(id => esc(MISSING_LABEL[id] || id)).join(", ")}. Margins are overstated until these are added.</p>` : ""}
-          <p class="sub" style="margin-top:6px;">Shipping is estimated at ₹${m.assumptions.ship_base} + ₹${m.assumptions.ship_per_kg}/kg packed; Razorpay ${m.assumptions.gateway_rate * 100}% on online orders; ₹${m.assumptions.cod_fee} per COD order. Meta ads are charged to the website.</p>`;
+          <p class="sub" style="margin-top:6px;">Shipping: Delhivery's actual charge (ex-GST, COD charge included) for ${num(t.shipping_actual)} shipment${t.shipping_actual === 1 ? "" : "s"}${t.shipping_estimated ? `; ${num(t.shipping_estimated)} not synced yet are estimated at ₹${m.assumptions.ship_base} + ₹${m.assumptions.ship_per_kg}/kg packed (₹${m.assumptions.cod_fee} COD charge)` : ""}${t.rto_orders ? `. Includes both legs of ${num(t.rto_orders)} RTO${t.rto_orders === 1 ? "" : "s"}` : ""}. Razorpay ${m.assumptions.gateway_rate * 100}% on online orders.
+            ${m.ad_spend_source === "meta" ? "Meta ads: actual spend from Ads Manager for these dates, charged to the website." : `<span style="color:#b4563a;">Meta ads not counted: ${esc(m.ad_spend_source || "Meta isn't connected")}.</span>`}</p>`;
     }
 
     function setupBox(lines) { return `<div class="setup">${lines}</div>`; }

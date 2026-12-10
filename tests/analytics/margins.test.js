@@ -54,6 +54,20 @@ ok("complete kit: 2 kit boxes + mat box; sculpt kit: 1 kit box + ring box; socks
   assert.strictEqual(t.packaging, 25);
   assert.strictEqual(t.net_revenue, Math.round(1499 / 1.05));
 });
+ok("actual Delhivery charge replaces the estimate and the COD fee; RTOs cost both legs", () => {
+  const cod = { status: "delivered", payment_method: "cod", channel: "retail", amount_paise: 499900, shipping_address: "Mumbai 400013",
+    shipping_cost_paise: 18450, items: [{ product_id: "yoga-mat-5mm", unit_paise: 499900, quantity: 1 }] };
+  const rto = { status: "rto", payment_method: "cod", channel: "retail", amount_paise: 499900, shipping_address: "Pune 411001",
+    shipping_cost_paise: 30000, items: [{ product_id: "yoga-mat-5mm", unit_paise: 499900, quantity: 1 }] };
+  const m = contributionMargins([cod, rto, mat], costs, 0, 7).d2c;
+  assert.strictEqual(m.orders, 2);
+  assert.strictEqual(m.rto_orders, 1);
+  assert.strictEqual(m.shipping_actual, 2);
+  assert.strictEqual(m.shipping_estimated, 1);
+  const matEstimate = Math.round(60 + 45 * 3.25);
+  assert.strictEqual(m.shipping, Math.round(184.5 + 300 + matEstimate));
+  assert.strictEqual(m.payment_fees, Math.round(4999 * 0.02)); // no ₹45 COD estimate on the synced COD order
+});
 ok("studios are kept apart, self pickup has no courier, missing costs are listed", () => {
   const studio = { status: "delivered", payment_method: "wholesale", channel: "wholesale", amount_paise: 300000, shipping_address: "Self pickup",
     items: [{ product_id: "capsule-2kg", unit_paise: 299900, quantity: 1 }] };

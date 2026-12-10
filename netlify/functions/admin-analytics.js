@@ -228,7 +228,7 @@ async function gaStats(r) {
 // ── CM1 / CM2 / CM3 / CM4 ──────────────────────────────────────────
 async function marginStats(sb, r, adSpend, days) {
     const [{ data: orders, error }, { data: costs, error: cErr }] = await Promise.all([
-        sb.from("orders").select("items, amount_paise, status, payment_method, channel, shipping_address")
+        sb.from("orders").select("items, amount_paise, status, payment_method, channel, shipping_address, shipping_cost_paise")
             .gte("created_at", r.fromIso).lt("created_at", r.toIso),
         sb.from("product_costs").select("product_id, landed_cost_paise, packaging_paise, gst_rate"),
     ]);
@@ -282,6 +282,9 @@ exports.handler = async (event) => {
             marginStats(sb, cur, (meta && meta.spend) || 0, days).catch(e => ({ error: e.message })),
             marginStats(sb, prev, (metaPrev && metaPrev.spend) || 0, days).catch(() => null),
         ]);
+        const adSource = mt => !mt || !mt.connected ? "Meta isn't connected" : mt.error ? "Meta error: " + mt.error : "meta";
+        if (margins && !margins.error) margins.ad_spend_source = adSource(meta);
+        if (marginsPrev && !marginsPrev.error) marginsPrev.ad_spend_source = adSource(metaPrev);
         return json(200, {
             margins, marginsPrev,
             period: { since: cur.since, until: cur.until, days },
