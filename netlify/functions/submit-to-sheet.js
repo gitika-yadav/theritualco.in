@@ -128,8 +128,12 @@ exports.handler = async function (event) {
   const sheets = google.sheets({ version: "v4", auth });
   const spreadsheetId = process.env.SHEET_ID;
 
+  // Launch "notify me" signups (source "launch:<product>") are always recorded, even for people
+  // already on the list, so each product's interest list is complete.
+  const isLaunch = cleanSource.startsWith("launch:");
+
   // Duplicate check
-  try {
+  if (!isLaunch) try {
     const existing = await sheets.spreadsheets.values.get({
       spreadsheetId,
       range: "Waitlist!B:C",
@@ -191,8 +195,9 @@ exports.handler = async function (event) {
   <p style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#a09890;margin:0 0 32px;">The Ritual Co.</p>
   <h1 style="font-size:24px;font-weight:400;margin:0 0 8px;">You're on the list.</h1>
   <p style="font-size:15px;color:#7a6f68;line-height:1.7;margin:0 0 24px;">
-    Hi ${cleanName}, you're on the list. We'll reach out as soon as there's news to share —
-    with early access and early bird pricing locked in.
+    Hi ${cleanName}, ${isLaunch
+      ? "you're on the list. We'll email you the day it launches."
+      : "you're on the list. We'll reach out as soon as there's news to share — with early access and early bird pricing locked in."}
   </p>
   <p style="font-size:15px;color:#7a6f68;line-height:1.7;margin:0 0 32px;">
     Follow us on <a href="https://instagram.com/theritualco.in" style="color:#3a3330;">Instagram</a>
