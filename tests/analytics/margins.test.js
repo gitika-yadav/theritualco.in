@@ -68,6 +68,12 @@ ok("actual Delhivery charge replaces the estimate and the COD fee; RTOs cost bot
   assert.strictEqual(m.shipping, Math.round(184.5 + 300 + matEstimate));
   assert.strictEqual(m.payment_fees, Math.round(4999 * 0.02)); // no ₹45 COD estimate on the synced COD order
 });
+ok("studio orders ship in the factory carton: no packaging cost", () => {
+  const st = { ...mat, channel: "wholesale", items: [{ product_id: "yoga-mat-5mm", unit_paise: 399900, quantity: 10 }] };
+  const m = contributionMargins([st], costs, 0, 7).studios;
+  assert.strictEqual(m.packaging, 0);
+  assert.strictEqual(m.product_cost, 16460);
+});
 ok("studios are kept apart, self pickup has no courier, missing costs are listed", () => {
   const studio = { status: "delivered", payment_method: "wholesale", channel: "wholesale", amount_paise: 300000, shipping_address: "Self pickup",
     items: [{ product_id: "capsule-2kg", unit_paise: 299900, quantity: 1 }] };
