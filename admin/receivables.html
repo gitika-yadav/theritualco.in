@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Money owed — The Ritual Co. (Admin)</title>
+    <meta name="robots" content="noindex, nofollow"/>
+    <link rel="stylesheet" href="/css/admin-shell.css"/>
+    <style>
+        .who b{color:var(--ink);font-weight:500;} .who .small{display:block;margin-top:2px;}
+        .paidbar{width:110px;}
+        .age-0{background:var(--good-bg);color:var(--good);} .age-1{background:var(--warn-bg);color:var(--warn);} .age-2{background:var(--bad-bg);color:var(--bad);}
+        .acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;}
+        .msg{width:100%;min-height:120px;}
+    </style>
+</head>
+<body>
+<div id="app">
+    <div class="main">
+        <div class="controls"><h1>Money owed</h1></div>
+        <div class="tiles" id="tiles"></div>
+        <div class="card">
+            <h2>Who owes you</h2>
+            <p class="sub">Studio and manual orders that aren't fully paid, oldest first. Record a payment when it lands — this updates the order, so analytics and the cash page see it too. Remember to mark it in the Total Income sheet as well.</p>
+            <div style="overflow-x:auto"><table class="t" id="tbl"></table></div>
+        </div>
+        <div class="grid2">
+            <div class="card">
+                <h2>By age</h2>
+                <p class="sub">How long the money has been out.</p>
+                <div id="ages"></div>
+            </div>
+            <div class="card">
+                <h2>COD still with Delhivery</h2>
+                <p class="sub">COD orders not yet delivered. Delhivery pays these out after delivery, so they aren't counted as owed above.</p>
+                <div id="cod"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/javascript/admin-shell.js"></script>
+<script>
+    const { esc, inr, lakh, num, nice } = RC;
+    let DATA = null;
+    const ageClass = d => d <= 14 ? 0 : d <= 30 ? 1 : 2;
+
+    async function load() {
+        document.getElementById("tbl").innerHTML = `<tr><td class="muted">Loading…</td></tr>`;
+        try { DATA = await RC.api("admin-receivables"); render(); }
+        catch (e) { document.getElementById("tbl").innerHTML = `<tr><td class="err">Couldn't load: ${esc(e.message)}</td></tr>`; }
+    }
+
+    function render() {
+        const owed = DATA.owed, total = owed.reduce((a, r) => a + r.due, 0);
+        const old = owed.filter(r => r.days_outstanding > 30), overdueExp = owed.filter(r => r.expected_on && r.expected_on < RC.today());
+        const people = new Set(owed.map(r => (r.name || "").split(" (")[0].trim().toLowerCase())).size;
+        const tiles = [
+            [total ? "warn" : "good", "Owed to you", lakh(total), `${owed.length} orders · ${people} customers`],
+            [old.length ? "bad" : "", "Over 30 days", inr(old.reduce((a, r) => a + r.due, 0)), `${old.length} orders`],
+            [overdueExp.length ? "bad" : "", "Past promised date", num(overdueExp.length), overdueExp.length ? "promised and not paid" : "no broken promises"],
+            ["", "COD with Delhivery", inr(DATA.cod.amount), `${DATA.cod.orders} orders on the way`],
+        ];
+        document.getElementById("tiles").innerHTML = tiles.map(([c, k, v, d]) => `<div class="tile ${c}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
+
+        let h = `<tr><th>Customer</th><th class="r">Order</th><th class="paidbar hide-sm">Paid</th><th class="r">Still owed</th><th>Out for</th><th class="hide-sm">Promised</th><th class="r"></th></tr>`;
+        owed.forEach(r => {
+            const pct = r.amount ? Math.round(r.paid / r.amount * 100) : 0;
+            const late = r.expected_on && r.expected_on < RC.today();
+            h += `<tr>
+                <td class="who"><b>${esc(r.name)}</b><span class="small muted">${nice(r.date)} · ${esc(r.items.slice(0, 70))}${r.items.length > 70 ? "…" : ""}</span>${r.note ? `<span class="small">📝 ${esc(r.note)}</span>` : ""}</td>
+                <td class="r">${inr(r.amount)}</td>
+                <td class="hide-sm"><div class="bar"><span style="width:${pct}%;background:#8cbf7a"></span></div><span class="small muted">${inr(r.paid)} · ${pct}%</span></td>
+                <td class="r"><b>${inr(r.due)}</b></td>
+                <td><span class="chip age-${ageClass(r.days_outstanding)}">${r.days_outstanding} day${r.days_outstanding === 1 ? "" : "s"}</span></td>
+                <td class="hide-sm">${r.expected_on ? `<span class="${late ? "err" : ""}">${nice(r.expected_on)}${late ? " · late" : ""}</span>` : `<span class="muted">—</span>`}${r.last_reminded_at ? `<span class="small muted" style="display:block">nudged ${nice(r.last_reminded_at)}</span>` : ""}</td>
+                <td><div class="acts"><button class="btn" data-a="pay" data-id="${r.id}">Got paid</button><button class="btn wa" data-a="wa" data-id="${r.id}">Remind</button><button class="btn" data-a="note" data-id="${r.id}">Note</button></div></td>
+            </tr>`;
+        });
+        document.getElementById("tbl").innerHTML = owed.length ? h : `<tr><td class="muted">Nobody owes you anything. 🎉</td></tr>`;
+        document.querySelectorAll("#tbl button").forEach(b => b.onclick = () => ({ pay: payForm, wa: remind, note: noteForm })[b.dataset.a](owed.find(r => r.id === b.dataset.id)));
+
+        const buckets = [["Up to 2 weeks", r => r.days_outstanding <= 14, "#8cbf7a"], ["2–4 weeks", r => r.days_outstanding > 14 && r.days_outstanding <= 30, "#e0a43a"], ["1–2 months", r => r.days_outstanding > 30 && r.days_outstanding <= 60, "#d9534f"], ["Over 2 months", r => r.days_outstanding > 60, "#a32d2d"]];
+        const max = Math.max(1, ...buckets.map(([, f]) => owed.filter(f).reduce((a, r) => a + r.due, 0)));
+        document.getElementById("ages").innerHTML = buckets.map(([k, f, c]) => {
+            const v = owed.filter(f).reduce((a, r) => a + r.due, 0);
+            return `<div style="display:grid;grid-template-columns:110px 1fr 90px;gap:10px;align-items:center;margin-bottom:10px;"><span class="small">${k}</span><div class="bar" style="height:14px"><span style="width:${v / max * 100}%;background:${c}"></span></div><span class="r small" style="text-align:right">${inr(v)}</span></div>`;
+        }).join("");
+        document.getElementById("cod").innerHTML = DATA.cod.rows.length ? `<table class="t">${DATA.cod.rows.map(r => `<tr><td>${esc(r.name)}</td><td class="muted small">${r.status === "shipped" ? "on the way" : "not shipped yet"}</td><td class="r">${inr(r.amount)}</td></tr>`).join("")}</table>` : `<p class="muted">No COD orders out right now.</p>`;
+    }
+
+    function shell(r, title, body) {
+        RC.drawer(`<div class="dr"><div class="dr-head"><div><h3>${esc(title)}</h3><p>${esc(r.name)} · ${inr(r.due)} still owed of ${inr(r.amount)}</p></div><button class="dr-x" onclick="RC.closeDrawer()">✕</button></div>${body}</div>`);
+    }
+    function payForm(r) {
+        shell(r, "Record a payment", `
+            <div class="row"><div class="field"><label>Amount received (₹)</label><input class="in" id="p-amt" type="number" value="${r.due}" style="width:160px"/></div>
+            <button class="btn dark" id="p-go">Save payment</button></div>
+            <p class="note">Enter a smaller amount for a part payment. The rest stays on this page.</p>`);
+        document.getElementById("p-go").onclick = async () => {
+            const amount = Number(document.getElementById("p-amt").value);
+            if (!(amount > 0)) return;
+            try { const d = await RC.api("admin-receivables", { body: { action: "payment", id: r.id, amount } }); RC.closeDrawer(); RC.toast(d.due > 0 ? `Saved · ${inr(d.due)} still owed` : "Paid in full ✓"); load(); }
+            catch (e) { RC.toast(e.message); }
+        };
+    }
+    function noteForm(r) {
+        shell(r, "Follow-up note", `
+            <div class="field" style="margin-bottom:10px"><label>They said they'll pay by</label><input class="in" id="n-date" type="date" value="${r.expected_on || ""}" style="width:180px"/></div>
+            <div class="field" style="margin-bottom:10px"><label>Note</label><input class="in" id="n-note" maxlength="300" value="${esc(r.note || "")}" placeholder="e.g. Pinged 11 Dec, paying in 2 days"/></div>
+            <button class="btn dark" id="n-go">Save</button>
+            <p class="note">The promised date also feeds the cash runway page.</p>`);
+        document.getElementById("n-go").onclick = async () => {
+            try { await RC.api("admin-receivables", { body: { action: "note", id: r.id, expected_on: document.getElementById("n-date").value || null, note: document.getElementById("n-note").value } }); RC.closeDrawer(); RC.toast("Saved"); load(); }
+            catch (e) { RC.toast(e.message); }
+        };
+    }
+    function remind(r) {
+        const first = (r.name || "").split(/[ (]/)[0];
+        const text = `Hi ${first}, hope the studio's loving the equipment! Just a gentle reminder that ₹${r.due.toLocaleString("en-IN")} is pending for your order from ${nice(r.date)}${r.paid ? ` (₹${r.paid.toLocaleString("en-IN")} received, thank you)` : ""}. Could you let me know when you can clear it? Thank you 🤍\n— Gitika, The Ritual Co.`;
+        const link = RC.wa(r.phone, text);
+        shell(r, "Payment reminder", `
+            <div class="field"><label>Message</label><textarea class="in msg" id="w-text">${esc(text)}</textarea></div>
+            <div class="row" style="margin-top:10px">
+                ${link ? `<button class="btn wa" id="w-go">Open in WhatsApp</button>` : `<span class="muted small">No phone number on this order — copy the message instead.</span>`}
+                <button class="btn" id="w-copy">Copy</button>
+            </div>
+            <p class="note">Opening WhatsApp marks this order as nudged today. Nothing is sent until you press send in WhatsApp.</p>`);
+        const mark = () => RC.api("admin-receivables", { body: { action: "reminded", id: r.id } }).then(load).catch(() => {});
+        if (link) document.getElementById("w-go").onclick = () => { window.open(RC.wa(r.phone, document.getElementById("w-text").value), "_blank"); mark(); RC.closeDrawer(); };
+        document.getElementById("w-copy").onclick = () => { navigator.clipboard && navigator.clipboard.writeText(document.getElementById("w-text").value).then(() => RC.toast("Copied")); };
+    }
+
+    RC.boot({ title: "Money owed", onReady: load });
+</script>
+<script src="/javascript/admin-nav.js" defer></script>
+</body>
+</html>

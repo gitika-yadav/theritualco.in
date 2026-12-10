@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Reorder planner — The Ritual Co. (Admin)</title>
+    <meta name="robots" content="noindex, nofollow"/>
+    <link rel="stylesheet" href="/css/admin-shell.css"/>
+    <style>
+        .knobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;}
+        .knob label{display:flex;justify-content:space-between;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;}
+        .knob label b{color:var(--ink);font-weight:500;letter-spacing:0;text-transform:none;font-size:13px;}
+        .knob input[type=range]{width:100%;accent-color:#3a3330;}
+        .knob .hint{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.4;}
+        .u-now{background:var(--bad-bg);color:var(--bad);} .u-soon{background:var(--warn-bg);color:var(--warn);}
+        .u-later{background:var(--blue-bg);color:var(--blue);} .u-fine{background:var(--good-bg);color:var(--good);}
+        .u-idle{background:var(--slow-bg);color:var(--slow);} .u-launching{background:var(--blue-bg);color:var(--blue);}
+        .prod-row td{background:var(--soft);font-weight:500;color:var(--ink);font-size:12.5px;}
+        .qty{width:70px;text-align:right;}
+        .gaptag{font-size:11px;color:var(--bad);display:block;margin-top:2px;}
+        pre.list{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:12px 14px;font:12.5px/1.6 ui-monospace,Menlo,monospace;color:var(--ink);}
+    </style>
+</head>
+<body>
+<div id="app">
+    <div class="main">
+        <div class="controls">
+            <h1>Reorder planner</h1>
+            <span class="lbl">Speed from last</span>
+            <div class="seg" id="vel"><button data-v="30" class="on">30 days</button><button data-v="60">60 days</button></div>
+            <span class="lbl">Count</span>
+            <div class="seg" id="basis"><button data-b="all" class="on">All orders</button><button data-b="retail">Website only</button></div>
+        </div>
+
+        <div class="card">
+            <h2>Your assumptions</h2>
+            <p class="sub">Move these and every date and quantity below updates. They're saved on this device.</p>
+            <div class="knobs">
+                <div class="knob"><label>Lead time <b id="v-lead"></b></label><input type="range" id="k-lead" min="30" max="150" step="5"/><div class="hint">From paying the supplier to stock on your shelf (production + sea + customs).</div></div>
+                <div class="knob"><label>Safety buffer <b id="v-safety"></b></label><input type="range" id="k-safety" min="0" max="60" step="7"/><div class="hint">Stock you still want left when the new order lands.</div></div>
+                <div class="knob"><label>Each order lasts <b id="v-cover"></b></label><input type="range" id="k-cover" min="30" max="240" step="15"/><div class="hint">How long one reorder should keep you stocked.</div></div>
+                <div class="knob"><label>Sales growth <b id="v-growth"></b></label><input type="range" id="k-growth" min="-50" max="200" step="10"/><div class="hint">If ads or a launch will lift sales, plan for it.</div></div>
+                <div class="knob"><label>Minimum per colour <b id="v-min"></b></label><input type="range" id="k-min" min="0" max="200" step="10"/><div class="hint">Supplier MOQ. 0 = no minimum.</div></div>
+            </div>
+        </div>
+
+        <div class="tiles" id="tiles"></div>
+
+        <div class="card">
+            <h2>Timeline</h2>
+            <p class="sub">Each bar is how long that colour lasts (shelf + what's on order). The dark tick is the last day to order so the new stock lands with your safety buffer left. Ticks left of today are overdue. Red hatching = sold out while waiting for a shipment.</p>
+            <div id="timeline"></div>
+        </div>
+
+        <div class="card">
+            <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <h2>Suggested order</h2>
+                <div class="row"><button class="btn" id="copy">Copy order list</button></div>
+            </div>
+            <p class="sub">Quantities are rounded up to 10. Change any number before copying. <span id="money-note"></span></p>
+            <div style="overflow-x:auto"><table class="t" id="tbl"></table></div>
+            <p class="note" id="foot"></p>
+        </div>
+    </div>
+</div>
+
+<script src="/javascript/admin-shell.js"></script>
+<script src="/javascript/reorder-plan.js"></script>
+<script>
+    const { esc, inr, lakh, num } = RC;
+    // Far-off dates carry the year so "30 Nov" can't be read as this November.
+    const nice = ymd => !ymd ? "—" : RC.daysBetween(RC.today(), ymd) > 300 ? new Date(ymd + "T12:00:00+05:30").toLocaleDateString("en-IN", { month: "short", year: "numeric" }) : RC.nice(ymd);
+    let DATA = null, VEL = 30, BASIS = "all", EDITS = {};
+    const DEF = { leadDays: 75, safetyDays: 21, coverDays: 120, growthPct: 0, minQty: 0 };
+    let P = Object.assign({}, DEF);
+    try { Object.assign(P, JSON.parse(localStorage.getItem("rc_reorder") || "{}")); } catch (e) {}
+    const URG = { now: "Order now", soon: "Within 30 days", later: "In 1–3 months", fine: "Covered", idle: "Not moving", launching: "Launching" };
+    const URG_COL = { now: "#a32d2d", soon: "#e0a43a", later: "#7d93b0", fine: "#8cbf7a", idle: "#cfc6bb", launching: "#9db0c8" };
+
+    const knobs = [["lead", "leadDays", v => v + " days"], ["safety", "safetyDays", v => v + " days"], ["cover", "coverDays", v => v + " days"], ["growth", "growthPct", v => (v > 0 ? "+" : "") + v + "%"], ["min", "minQty", v => v ? v + " pcs" : "none"]];
+    knobs.forEach(([id, key, fmt]) => {
+        const el = document.getElementById("k-" + id);
+        el.value = P[key];
+        const show = () => { document.getElementById("v-" + id).textContent = fmt(Number(el.value)); };
+        show();
+        el.oninput = () => { P[key] = Number(el.value); show(); save(); render(); };
+    });
+    function save() { try { localStorage.setItem("rc_reorder", JSON.stringify(P)); } catch (e) {} }
+    document.querySelectorAll("#vel button").forEach(b => b.onclick = () => { document.querySelectorAll("#vel button").forEach(x => x.classList.toggle("on", x === b)); VEL = Number(b.dataset.v); load(); });
+    document.querySelectorAll("#basis button").forEach(b => b.onclick = () => { document.querySelectorAll("#basis button").forEach(x => x.classList.toggle("on", x === b)); BASIS = b.dataset.b; render(); });
+
+    async function load() {
+        document.getElementById("tbl").innerHTML = `<tr><td class="muted">Loading…</td></tr>`;
+        try { DATA = await RC.api("admin-inventory?velocity=" + VEL); render(); }
+        catch (e) { document.getElementById("tbl").innerHTML = `<tr><td class="err">Couldn't load: ${esc(e.message)}</td></tr>`; }
+    }
+
+    function plan() {
+        const out = ReorderPlan.plan(DATA.products, Object.assign({ basis: BASIS, roundTo: 10 }, P), DATA.today);
+        out.rows.forEach(r => { if (EDITS[r.sku] != null) { r.qty = EDITS[r.sku]; r.landed = r.unit_cost != null ? r.qty * r.unit_cost : null; r.supplier = r.unit_cost != null ? Math.round(r.qty * r.unit_cost / ReorderPlan.LANDED_TO_EXW) : null; r.retail = r.unit_price != null ? r.qty * r.unit_price : null; } });
+        return out;
+    }
+
+    function render() {
+        if (!DATA) return;
+        const { rows } = plan();
+        const owner = DATA.role === "owner";
+        const sum = (list, f) => list.reduce((a, r) => a + (r[f] || 0), 0);
+        const bucket = u => rows.filter(r => r.urgency === u);
+        const next = rows.filter(r => r.order_by_in > 0 && r.qty > 0).sort((a, b) => a.order_by_in - b.order_by_in)[0];
+        const t = (k, list, d) => [k, num(sum(list, "qty")) + " pcs", `${list.length} colours${owner && sum(list, "supplier") ? ` · ${lakh(sum(list, "supplier"))} to supplier` : ""}${d ? " · " + d : ""}`];
+        const tiles = [
+            ["bad", ...t("Order now", bucket("now"), "")],
+            ["warn", ...t("Within 30 days", bucket("soon"), "")],
+            ["", ...t("In 1–3 months", bucket("later"), "")],
+            ["good", "Covered", bucket("fine").length + " colours", "more than 3 months before you need to order"],
+            ["", "Next date to order by", next ? nice(next.order_by) : "—", next ? `${esc(next.product)} · ${esc(next.colour_name)} (after the overdue ones)` : "nothing coming up"],
+        ];
+        document.getElementById("tiles").innerHTML = tiles.map(([c, k, v, d]) => `<div class="tile ${c}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
+        document.getElementById("money-note").textContent = owner ? "Supplier = roughly what you pay Quadra (landed cost ÷ 1.4); landed = with freight, duty and port charges." : "";
+        renderTimeline(rows);
+        renderTable(rows, owner);
+        document.getElementById("foot").textContent = `Speed = units out per day over the last ${DATA.velocity_days} days (${BASIS === "retail" ? "website and Amazon only" : "every channel: website, Amazon, studios, gifts and event gifts"}). Stock you've set aside for events isn't counted as sellable. Launch products have no sales history yet — use the waitlist page to size their next order.`;
+    }
+
+    function renderTimeline(rows) {
+        const list = rows.filter(r => r.runs_out_in != null);
+        const MAX = 240, labelW = 190, W = 920, cw = W - labelW - 20, rowH = 21;
+        const x = d => labelW + (Math.max(-30, Math.min(MAX, d)) + 30) / (MAX + 30) * cw;
+        const H = list.length * rowH + 34;
+        let g = `<defs><pattern id="gap" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#fcebeb"/><line x1="0" y1="0" x2="0" y2="5" stroke="#e7a3a3" stroke-width="2"/></pattern></defs>`;
+        [0, 30, 60, 90, 120, 180, 240].forEach(d => { g += `<line x1="${x(d)}" x2="${x(d)}" y1="16" y2="${H}" stroke="${d === 0 ? "#3a3330" : "#f0ebe4"}" ${d === 0 ? 'stroke-dasharray="3 3"' : ""}/><text x="${x(d)}" y="11" font-size="10" fill="#a09890" text-anchor="middle">${d === 0 ? "today" : d + "d"}</text>`; });
+        list.forEach((r, i) => {
+            const y = 20 + i * rowH, hex = r.hex === "#efe6d6" ? "#d8cbb5" : r.hex;
+            const end = r.runs_out_in;
+            g += `<text x="${labelW - 10}" y="${y + 12}" font-size="11.5" fill="#5a4f48" text-anchor="end">${esc(r.product.replace("The Ritual ", "").replace("Capsule ", ""))} · ${esc(r.colour_name)}</text>`;
+            g += `<rect x="${x(0)}" y="${y + 3}" width="${Math.max(2, x(end) - x(0))}" height="${rowH - 8}" rx="4" fill="${hex}" opacity=".85"/>`;
+            if (r.gap) { const from = RC.daysBetween(DATA.today, r.gap_from); g += `<rect x="${x(from)}" y="${y + 3}" width="${Math.max(2, x(from + r.gap) - x(from))}" height="${rowH - 8}" fill="url(#gap)"/>`; }
+            if (r.qty > 0) g += `<rect x="${x(r.order_by_in) - 2}" y="${y}" width="4" height="${rowH - 2}" rx="1.5" fill="${URG_COL[r.urgency]}" stroke="#fff" stroke-width="1"><title>Order by ${nice(r.order_by)}</title></rect>`;
+            g += `<text x="${Math.min(W - 4, x(end) + 6)}" y="${y + 12}" font-size="10.5" fill="#7a6f68" text-anchor="${x(end) + 80 > W ? "end" : "start"}">${end > MAX ? "8 months+" : "out " + nice(r.runs_out_on)}</text>`;
+        });
+        document.getElementById("timeline").innerHTML = list.length ? `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg>` : `<p class="muted">Nothing is selling in this window.</p>`;
+    }
+
+    function renderTable(rows, owner) {
+        const byProduct = {};
+        rows.forEach(r => { (byProduct[r.product] = byProduct[r.product] || []).push(r); });
+        let h = `<tr><th>Colour</th><th class="r">Shelf</th><th class="r hide-sm">On order</th><th class="r">Per day</th><th>Runs out</th><th>Order by</th><th class="r">Order qty</th>${owner ? `<th class="r hide-sm">To supplier</th><th class="r hide-sm">Landed</th>` : ""}<th class="r hide-sm">At retail</th></tr>`;
+        Object.entries(byProduct).forEach(([p, list]) => {
+            const q = list.reduce((a, r) => a + (r.qty || 0), 0);
+            h += `<tr class="prod-row"><td colspan="6">${esc(p)}</td><td class="r">${num(q)}</td>${owner ? `<td class="r hide-sm">${inr(list.reduce((a, r) => a + (r.supplier || 0), 0))}</td><td class="r hide-sm">${inr(list.reduce((a, r) => a + (r.landed || 0), 0))}</td>` : ""}<td class="r hide-sm">${inr(list.reduce((a, r) => a + (r.retail || 0), 0))}</td></tr>`;
+            list.forEach(r => {
+                const moving = r.runs_out_in != null;
+                h += `<tr>
+                    <td><span class="dot" style="background:${r.hex}"></span>${esc(r.colour_name)}</td>
+                    <td class="r">${num(r.stock)}</td>
+                    <td class="r hide-sm">${r.incoming ? "+" + num(r.incoming) + ` <span class="muted small">${nice(r.eta)}</span>` : "—"}</td>
+                    <td class="r">${moving ? r.rate.toFixed(1) : "—"}</td>
+                    <td>${moving ? nice(r.runs_out_on) + (r.gap ? `<span class="gaptag">sold out ${r.gap} days before the shipment</span>` : "") : "—"}</td>
+                    <td><span class="chip u-${r.urgency}">${moving && r.qty ? (r.order_by_in <= 0 ? "Now (" + (r.order_by_in < 0 ? -r.order_by_in + "d late" : "today") + ")" : nice(r.order_by)) : URG[r.urgency]}</span></td>
+                    <td class="r">${moving || r.qty ? `<input class="in qty" type="number" min="0" step="10" value="${r.qty}" data-sku="${esc(r.sku)}"/>` : "—"}</td>
+                    ${owner ? `<td class="r hide-sm">${r.supplier ? inr(r.supplier) : "—"}</td><td class="r hide-sm">${r.landed ? inr(r.landed) : "—"}</td>` : ""}
+                    <td class="r hide-sm">${r.retail ? inr(r.retail) : "—"}</td>
+                </tr>`;
+            });
+        });
+        document.getElementById("tbl").innerHTML = h;
+        document.querySelectorAll("input.qty").forEach(el => el.onchange = () => { EDITS[el.dataset.sku] = Math.max(0, parseInt(el.value, 10) || 0); render(); });
+    }
+
+    document.getElementById("copy").onclick = () => {
+        const { rows } = plan();
+        const byProduct = {};
+        rows.filter(r => r.qty > 0).forEach(r => { (byProduct[r.product] = byProduct[r.product] || []).push(`${r.colour_name} ${r.qty}`); });
+        const text = Object.entries(byProduct).map(([p, l]) => `${p}: ${l.join(", ")}`).join("\n") || "Nothing to order right now.";
+        const done = () => RC.toast("Order list copied");
+        if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => RC.drawer(`<div class="dr"><div class="dr-head"><h3>Order list</h3><button class="dr-x" onclick="RC.closeDrawer()">✕</button></div><pre class="list">${esc(text)}</pre></div>`));
+        else RC.drawer(`<div class="dr"><div class="dr-head"><h3>Order list</h3><button class="dr-x" onclick="RC.closeDrawer()">✕</button></div><pre class="list">${esc(text)}</pre></div>`);
+    };
+
+    RC.boot({ title: "Reorder planner", onReady: load });
+</script>
+<script src="/javascript/admin-nav.js" defer></script>
+</body>
+</html>

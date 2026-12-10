@@ -9,9 +9,14 @@
         { group: "Sales",     href: "/admin/wholesale-order", label: "Wholesale order", desc: "Create a B2B / wholesale order" },
         { group: "Sales",     href: "/admin/creator-order",   label: "Creator gift",    desc: "Send a ₹0 order to a creator" },
         { group: "Sales",     href: "/admin/inventory",       label: "Inventory",       desc: "Stock, speed and runway by product and colour" },
+        { group: "Sales",     href: "/admin/reorder",         label: "Reorder planner", desc: "When to order each colour, how many, and the cash it needs" },
+        { group: "Sales",     href: "/admin/stock-log",       label: "Stock log",       desc: "Every stock change with a reason, and where every unit went" },
+        { group: "Money",     href: "/admin/receivables",     label: "Money owed",      desc: "Unpaid studio orders, reminders and payments" },
+        { group: "Money",     href: "/admin/cash",            label: "Cash runway",     desc: "Bank balance for the next 6 months" },
         { group: "Events",    href: "/admin/events",          label: "Events",          desc: "Events, bookings and leads" },
         { group: "Events",    href: "/admin/event-order",     label: "Event stock",     desc: "Inventory sent out for events" },
         { group: "Marketing", href: "/admin/analytics",       label: "Analytics",       desc: "How the week went" },
+        { group: "Marketing", href: "/admin/waitlist",        label: "Launch waitlist", desc: "Notify-me sign-ups by product and colour" },
         { group: "Marketing", href: "/admin/customers",       label: "Customers",       desc: "Repeat purchase rate and lifetime value" },
         { group: "Marketing", href: "/admin/newsletter",      label: "Newsletter",      desc: "Subscribers and sends" },
         { group: "Marketing", href: "/admin/creators",        label: "Creators",        desc: "Ambassador pipeline" },
@@ -21,7 +26,7 @@
         { group: "Company",   href: "/admin/agents",          label: "Agents",          desc: "Agent dashboard" },
     ];
     // Staff login ("<expires>.staff.<sig>"): orders, shipping and events only.
-    var STAFF_PAGES = ["/admin/orders", "/admin/wholesale-order", "/admin/creator-order", "/admin/inventory", "/admin/events", "/admin/event-order"];
+    var STAFF_PAGES = ["/admin/orders", "/admin/wholesale-order", "/admin/creator-order", "/admin/inventory", "/admin/reorder", "/admin/stock-log", "/admin/events", "/admin/event-order"];
     var isStaff = false;
     try { isStaff = (sessionStorage.getItem("rc_admin_token") || "").split(".")[1] === "staff"; } catch (e) {}
     if (isStaff) ADMIN_PAGES = ADMIN_PAGES.filter(function (p) { return STAFF_PAGES.indexOf(p.href) !== -1; });

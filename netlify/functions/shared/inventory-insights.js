@@ -66,6 +66,8 @@ const qtyOf = l => Number(l.quantity ?? l.qty ?? 1) || 1;
 
 // Every physical unit in one order line: [{product_id, colour, qty}]
 function unitsOf(line) {
+    // Sold or lent out of the event pool: those pieces were never on the shelf.
+    if (line.from_event_pool) return [];
     const n = qtyOf(line);
     const lineColour = normColour(line.color);
     if (Array.isArray(line.kit_components) && line.kit_components.length) {

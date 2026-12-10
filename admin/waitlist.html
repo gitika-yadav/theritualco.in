@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Launch waitlist — The Ritual Co. (Admin)</title>
+    <meta name="robots" content="noindex, nofollow"/>
+    <link rel="stylesheet" href="/css/admin-shell.css"/>
+    <style>
+        .prods{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:14px;}
+        .prods .card{margin:0;}
+        .big{font-size:30px;font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;}
+        .vs{display:grid;grid-template-columns:72px 1fr;gap:8px;align-items:center;margin-top:10px;font-size:11.5px;color:var(--muted);}
+        .vs .bar{height:16px;border-radius:5px;}
+        .vs .bar span{display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;overflow:hidden;}
+        .wts{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;}
+        .verdict{font-size:12px;margin-top:10px;line-height:1.5;color:var(--ink2);}
+    </style>
+</head>
+<body>
+<div id="app">
+    <div class="main">
+        <div class="controls"><h1>Launch waitlist</h1><button class="btn" id="csv">Download list (CSV)</button></div>
+        <div class="tiles" id="tiles"></div>
+        <div class="prods" id="prods"></div>
+        <div class="card">
+            <h2>Sign-ups per day</h2>
+            <p class="sub">All four launches together. Spikes usually follow a post or a reel.</p>
+            <div id="daily"></div>
+        </div>
+        <div class="card">
+            <div class="row" style="justify-content:space-between;align-items:center"><h2>Everyone on the list</h2><input class="in" id="q" placeholder="Search name, email, product" style="width:240px"/></div>
+            <p class="sub">Newest first. On launch day, these are the people to email first.</p>
+            <div style="overflow-x:auto"><table class="t" id="people"></table></div>
+        </div>
+    </div>
+</div>
+
+<script src="/javascript/admin-shell.js"></script>
+<script>
+    const { esc, num, nice, when } = RC;
+    let DATA = null;
+    const ORDER = ["Black", "Cream", "Pink", "Coffee", "Any"];
+    const col = c => (RC.COLOUR[c] || RC.COLOUR.Any).hex;
+    const cname = c => (RC.COLOUR[c] || RC.COLOUR.Any).name;
+
+    async function load() {
+        try { DATA = await RC.api("admin-waitlist"); render(); }
+        catch (e) { document.getElementById("prods").innerHTML = `<p class="err">Couldn't load: ${esc(e.message)}</p>`; }
+    }
+
+    function stack(counts, total) {
+        return ORDER.filter(c => counts[c]).map(c => `<span style="width:${counts[c] / total * 100}%;background:${col(c)};color:${c === "Cream" || c === "Pink" || c === "Any" ? "#5a4f48" : "#fff"}" title="${cname(c)}: ${counts[c]}">${counts[c] / total > 0.12 ? Math.round(counts[c] / total * 100) + "%" : ""}</span>`).join("");
+    }
+
+    function render() {
+        const P = DATA.products, total = P.reduce((a, p) => a + p.total, 0);
+        const uniq = new Set(DATA.people.map(p => (p.email || p.phone || "").toLowerCase())).size;
+        const top = P.slice().sort((a, b) => b.total - a.total)[0];
+        const colours = {}; DATA.people.forEach(p => { colours[p.colour] = (colours[p.colour] || 0) + 1; });
+        const topC = Object.entries(colours).filter(([c]) => c !== "Any").sort((a, b) => b[1] - a[1])[0];
+        const week = DATA.people.filter(p => p.at && new Date(p.at) > Date.now() - 7 * 864e5).length;
+        const tiles = [
+            ["", "Launch sign-ups", num(total), `${num(uniq)} different people`],
+            ["", "This week", num(week), "new sign-ups"],
+            ["", "Most wanted", top && top.total ? esc(top.name) : "—", top && top.total ? `${top.total} sign-ups` : "no sign-ups yet"],
+            ["", "Top colour", topC ? cname(topC[0]) : "—", topC ? `${topC[1]} of ${total}` : ""],
+            ["", "Homepage list", num(DATA.general_waitlist), "general waitlist, not a product"],
+        ];
+        document.getElementById("tiles").innerHTML = tiles.map(([c, k, v, d]) => `<div class="tile ${c}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
+
+        document.getElementById("prods").innerHTML = P.map(p => {
+            const inc = p.incoming, incTotal = Object.values(inc).reduce((a, b) => a + b, 0);
+            const asked = Object.fromEntries(Object.entries(p.colours).filter(([c]) => c !== "Any"));
+            const askedTotal = Object.values(asked).reduce((a, b) => a + b, 0);
+            // Colour most under-ordered relative to demand
+            let verdict = "";
+            if (askedTotal >= 5 && incTotal) {
+                const diffs = ORDER.slice(0, 4).map(c => ({ c, d: (asked[c] || 0) / askedTotal - (inc[c] || 0) / incTotal })).sort((a, b) => b.d - a.d);
+                verdict = diffs[0].d > 0.1 ? `People ask for <b>${cname(diffs[0].c)}</b> more than you've ordered (${Math.round((asked[diffs[0].c] || 0) / askedTotal * 100)}% of sign-ups vs ${Math.round((inc[diffs[0].c] || 0) / incTotal * 100)}% of the order). Lean into it next time.` : "Your colour split matches what people are asking for.";
+            } else if (incTotal) verdict = `<span class="muted">Too few sign-ups yet to judge the colour split (need 5+).</span>`;
+            const wts = Object.entries(p.weights).sort((a, b) => parseFloat(a[0]) - parseFloat(b[0]));
+            return `<div class="card">
+                <h2>${esc(p.name)}</h2>
+                <div class="big">${num(p.total)}</div><div class="small muted">${num(p.unique)} people${p.total !== p.unique ? ` (some picked more than one option)` : ""}</div>
+                ${askedTotal ? `<div class="vs"><span>Asked for</span><div class="bar">${stack(asked, askedTotal)}</div></div>` : ""}
+                ${incTotal ? `<div class="vs"><span>On order</span><div class="bar">${stack(inc, incTotal)}</div></div>` : ""}
+                ${wts.length ? `<div class="wts">${wts.map(([w, n]) => `<span class="chip c-slow">${esc(w.replace("lb", " lb"))}: ${n}</span>`).join("")}</div>` : ""}
+                ${verdict ? `<p class="verdict">${verdict}</p>` : ""}
+            </div>`;
+        }).join("");
+
+        const days = 30, end = RC.today(), dates = Array.from({ length: days }, (_, i) => RC.addDays(end, i - days + 1));
+        const per = dates.map(d => P.reduce((a, p) => a + (p.daily[d] || 0), 0));
+        const max = Math.max(1, ...per), W = 920, H = 120, bw = (W - 40) / days;
+        document.getElementById("daily").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%">${per.map((v, i) => `<rect x="${30 + i * bw + 2}" y="${H - 20 - v / max * (H - 34)}" width="${bw - 4}" height="${Math.max(v ? 2 : 0, v / max * (H - 34))}" rx="3" fill="#a08571"><title>${nice(dates[i])}: ${v}</title></rect>${i % 5 === 0 ? `<text x="${30 + i * bw + bw / 2}" y="${H - 4}" font-size="10" fill="#a09890" text-anchor="middle">${nice(dates[i])}</text>` : ""}`).join("")}<text x="24" y="14" font-size="10" fill="#a09890" text-anchor="end">${max}</text></svg>`;
+        drawPeople();
+    }
+
+    function drawPeople() {
+        const q = document.getElementById("q").value.trim().toLowerCase();
+        const list = DATA.people.filter(p => !q || [p.name, p.email, p.product, p.phone].join(" ").toLowerCase().includes(q));
+        document.getElementById("people").innerHTML = `<tr><th>Name</th><th>Product</th><th>Colour</th><th class="hide-sm">Email</th><th class="hide-sm">Phone</th><th class="r">When</th></tr>` +
+            (list.slice(0, 300).map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.product)}${p.weight ? ` <span class="muted small">${esc(p.weight)}</span>` : ""}</td><td><span class="dot" style="background:${col(p.colour)}"></span>${esc(cname(p.colour))}</td><td class="hide-sm small">${esc(p.email)}</td><td class="hide-sm small">${esc(p.phone)}</td><td class="r small">${when(p.at)}</td></tr>`).join("") || `<tr><td class="muted" colspan="6">No sign-ups yet.</td></tr>`);
+    }
+    document.getElementById("q").oninput = () => DATA && drawPeople();
+
+    document.getElementById("csv").onclick = () => {
+        if (!DATA) return;
+        const cell = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+        const rows = [["Name", "Email", "Phone", "Product", "Weight", "Colour", "Signed up"]].concat(DATA.people.map(p => [p.name, p.email, p.phone, p.product, p.weight, cname(p.colour), p.at]));
+        const blob = new Blob([rows.map(r => r.map(cell).join(",")).join("\n")], { type: "text/csv" });
+        const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `launch-waitlist-${RC.today()}.csv`; a.click();
+    };
+
+    RC.boot({ title: "Launch waitlist", onReady: load });
+</script>
+<script src="/javascript/admin-nav.js" defer></script>
+</body>
+</html>
