@@ -54,7 +54,12 @@ async function storeStats(sb, r) {
             .gte("shipped_at", r.fromIso).lt("shipped_at", r.toIso),
     ]);
 
-    const sales = (orders || []).filter(o => SALE_STATUSES.includes(o.status) && o.payment_method !== "creator_gift" && (o.channel || "retail") === "retail");
+    const isSale = o => SALE_STATUSES.includes(o.status) && !["creator_gift", "replacement", "event_gift", "event_stock"].includes(o.payment_method);
+    const sales = (orders || []).filter(o => isSale(o) && (o.channel || "retail") === "retail");
+    // Other channels, for the business-wide Revenue and Orders tiles.
+    const byChannel = ch => (orders || []).filter(o => isSale(o) && o.channel === ch);
+    const sum = list => Math.round(list.reduce((n, o) => n + (o.amount_paise || 0) / 100, 0));
+    const studioSales = byChannel("wholesale"), amazonSales = byChannel("amazon");
     const revenue = sales.reduce((n, o) => n + (o.amount_paise || 0) / 100, 0);
     const cod = sales.filter(o => o.payment_method === "cod");
 
@@ -104,6 +109,10 @@ async function storeStats(sb, r) {
     return {
         orders: sales.length,
         revenue: Math.round(revenue),
+        studio_orders: studioSales.length, studio_revenue: sum(studioSales),
+        amazon_orders: amazonSales.length, amazon_revenue: sum(amazonSales),
+        all_orders: sales.length + studioSales.length + amazonSales.length,
+        all_revenue: Math.round(revenue) + sum(studioSales) + sum(amazonSales),
         aov: sales.length ? Math.round(revenue / sales.length) : 0,
         cod_share: sales.length ? Math.round(cod.length / sales.length * 100) : 0,
         prepaid_orders: sales.length - cod.length,
