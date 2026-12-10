@@ -34,7 +34,7 @@ ok("Meta spend and gifts hit CM3; fixed costs only CM4 of the total", () => {
   assert.strictEqual(r.total.cm4, r.total.cm3 - 64500);
   assert.strictEqual(r.studios.orders, 0);
 });
-ok("kits cost their pieces, the kit box, and the mat box; socks trio uses the trio box", () => {
+ok("complete kit: 2 kit boxes + mat box; sculpt kit: 1 kit box + ring box; socks trio uses the trio box", () => {
   const kit = { status: "delivered", payment_method: "cod", channel: "retail", amount_paise: 600000, shipping_address: "x",
     items: [{ product_id: "pilates-complete-kit", is_kit: true, unit_paise: 600000, quantity: 1, kit_components: [
       { product_id: "yoga-mat-5mm", quantity: 1 }, { product_id: "pilates-ball", quantity: 1 }] }] };
@@ -42,7 +42,12 @@ ok("kits cost their pieces, the kit box, and the mat box; socks trio uses the tr
     items: [{ product_id: "grip-socks-trio", is_kit: true, unit_paise: 149900, quantity: 1, kit_components: [{ product_id: "grip-socks", quantity: 3 }] }] };
   const k = contributionMargins([kit], costs, 0, 7).d2c;
   assert.strictEqual(k.product_cost, 1646 + 472);
-  assert.strictEqual(k.packaging, 130 + 250);
+  assert.strictEqual(k.packaging, 130 + 2 * 250);
+  const sculpt = { ...kit, items: [{ product_id: "pilates-sculpt-kit", is_kit: true, unit_paise: 600000, quantity: 1, kit_components: [
+      { product_id: "pilates-ring", quantity: 1 }, { product_id: "pilates-ball", quantity: 1 }] }] };
+  const ringCosts = [...costs, { product_id: "pilates-ring", landed_cost_paise: 35200, packaging_paise: 10500, gst_rate: 0.18 }];
+  const sc = contributionMargins([sculpt], ringCosts, 0, 7).d2c;
+  assert.strictEqual(sc.packaging, 105 + 250);
   assert.strictEqual(k.payment_fees, 45);
   const t = contributionMargins([trio], costs, 0, 7).d2c;
   assert.strictEqual(t.product_cost, 420);
