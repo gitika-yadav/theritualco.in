@@ -20,6 +20,14 @@ const SALE = ["paid", "cod_unpaid", "shipped", "delivered"];
 const GIVEAWAY = ["creator_gift", "replacement"]; // shipped free: product + box + courier count as marketing
 const qtyOf = i => Number(i.quantity ?? i.qty ?? 1) || 1;
 
+// How each kit is actually packed: number of rigid kit boxes, and which pieces
+// still go in their own box. Kits not listed: one kit box, the mat in its own box.
+const KIT_PACKING = {
+    "pilates-complete-kit": { kitBoxes: 2, ownBox: ["yoga-mat-5mm"] },
+    "pilates-sculpt-kit":   { kitBoxes: 1, ownBox: ["pilates-ring"] },
+};
+const DEFAULT_KIT_PACKING = { kitBoxes: 1, ownBox: ["yoga-mat-5mm"] };
+
 // Every physical unit in an order line: kits expand into their pieces.
 function units(line) {
     const n = qtyOf(line);
@@ -32,17 +40,18 @@ function units(line) {
 function lineCosts(line, costs, missing) {
     let product = 0, packaging = 0, weight = 0;
     const n = qtyOf(line);
+    const pack = KIT_PACKING[line.product_id] || DEFAULT_KIT_PACKING;
     for (const u of units(line)) {
         const c = costs[u.product_id];
         if (!c || c.landed == null) missing.add(u.product_id);
         else product += c.landed * u.qty;
         weight += ((PACKAGES[u.product_id] || FALLBACK).weight_g / 1000) * u.qty;
-        // Single items ship in their own box; inside a Pilates/Yoga kit only the mat keeps its box.
-        if (!line.is_kit || u.product_id === "yoga-mat-5mm") packaging += ((c && c.packaging) || 0) * u.qty;
+        // Single items ship in their own box; inside a kit only the pieces in pack.ownBox do.
+        if (!line.is_kit || pack.ownBox.includes(u.product_id)) packaging += ((c && c.packaging) || 0) * u.qty;
     }
     if (line.is_kit) {
         const own = costs[line.product_id];                  // e.g. the Socks Trio paper box
-        packaging += ((own && own.packaging) || ((costs._kit_box && costs._kit_box.packaging) || 0)) * n;
+        packaging += ((own && own.packaging) || ((costs._kit_box && costs._kit_box.packaging) || 0) * pack.kitBoxes) * n;
     }
     return { product, packaging, weight };
 }
