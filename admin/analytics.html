@@ -187,6 +187,11 @@
     function delta(cur, prev, lowerIsBetter) {
         if (cur == null || prev == null) return '<span class="d">—</span>';
         if (!prev) return cur ? '<span class="d">new vs 0 before</span>' : '<span class="d">same as before</span>';
+        // A loss turning into a profit (or back) has no meaningful % change: say what it was.
+        if (prev < 0 || cur < 0) {
+            const good = lowerIsBetter ? cur < prev : cur > prev;
+            return `<span class="d ${good ? "up" : "down"}">${cur > prev ? "▲" : "▼"} from ${prev < 0 ? "−" : ""}₹${num(Math.abs(Math.round(prev)))} <span style="color:var(--muted)">before</span></span>`;
+        }
         const ch = Math.round((cur - prev) / prev * 100);
         if (ch === 0) return '<span class="d">same as before</span>';
         const good = lowerIsBetter ? ch < 0 : ch > 0;
@@ -201,13 +206,14 @@
         const spend = m.connected && !m.error ? m.spend : null, spendPrev = mp.connected && !mp.error ? mp.spend : null;
         const cpo = spend != null && s.orders ? spend / s.orders : null, cpoPrev = spendPrev != null && p.orders ? spendPrev / p.orders : null;
         const roas = spend ? s.revenue / spend : null, roasPrev = spendPrev ? p.revenue / spendPrev : null;
+        const split = (web, studio, amazon, hasAmazon) => `<span class="d" style="display:block;color:var(--muted);">Website ${web} · Studios ${studio}${hasAmazon ? ` · Amazon ${amazon}` : ""}</span>`;
         const tiles = [
-            ["Revenue", inr(s.revenue), delta(s.revenue, p.revenue)],
-            ["Orders", num(s.orders), delta(s.orders, p.orders)],
-            ["Avg order", inr(s.aov), delta(s.aov, p.aov)],
+            ["Revenue (all channels)", inr(s.all_revenue), delta(s.all_revenue, p.all_revenue) + split(inr(s.revenue), inr(s.studio_revenue), inr(s.amazon_revenue), s.amazon_orders)],
+            ["Orders (all channels)", num(s.all_orders), delta(s.all_orders, p.all_orders) + split(num(s.orders), num(s.studio_orders), num(s.amazon_orders), s.amazon_orders)],
+            ["Avg website order", inr(s.aov), delta(s.aov, p.aov)],
             ["Ad spend (Meta)", spend == null ? "—" : inr(spend), spend == null ? '<span class="d">connect Meta below</span>' : delta(spend, spendPrev, true)],
-            ["Ad cost per order", cpo == null ? "—" : inr(cpo), cpo == null ? '<span class="d">needs Meta + orders</span>' : delta(cpo, cpoPrev, true)],
-            ["Revenue per ₹1 of ads", roas == null ? "—" : "₹" + roas.toFixed(1), roas == null ? '<span class="d">needs Meta</span>' : delta(roas, roasPrev)],
+            ["Ad cost per website order", cpo == null ? "—" : inr(cpo), cpo == null ? '<span class="d">needs Meta + orders</span>' : delta(cpo, cpoPrev, true)],
+            ["Website revenue per ₹1 of ads", roas == null ? "—" : "₹" + roas.toFixed(1), roas == null ? '<span class="d">needs Meta</span>' : delta(roas, roasPrev)],
         ];
         document.getElementById("tiles").innerHTML = tiles.map(([k, v, dl]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${dl}</div>`).join("");
 
