@@ -79,6 +79,8 @@ function orderEconomics(o, costs, missing) {
     const shipping = actual != null ? actual : selfPickup ? 0 : Math.round(SHIP_BASE + SHIP_PER_KG * weight);
     const codFee = o.payment_method === "cod" && actual == null ? COD_FEE : 0;
     const fees = o.payment_method === "online" ? (paid / 100) * GATEWAY_RATE : codFee;
+    // Studio orders go out in the factory's outer cartons (already in landed cost): no retail boxes.
+    if (o.channel === "wholesale") packaging = 0;
     return { net: net / 100, product: product / 100, packaging: packaging / 100, shipping, fees, actualShipping: actual != null, selfPickup };
 }
 
