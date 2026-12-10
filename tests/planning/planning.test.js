@@ -53,6 +53,15 @@ ok("reorder: growth, website-only basis, minimum order and idle SKUs", () => {
     assert.strictEqual(t.totals.now.skus, 1);
 });
 
+ok("reorder: India-made socks and belts use their own short lead time and no import mark-up", () => {
+    const s = { sku: "SCK", product_id: "grip-socks", stock: 100, per_day: 2, per_day_retail: 2, incoming_qty: 0, incoming: [], unit_cost: 140 };
+    const p = { ...P, localProducts: ["grip-socks"], localLeadDays: 15 };
+    const r = RP.planSku(s, p, today);
+    assert.strictEqual(r.order_by_in, 50 - 15 - 21);
+    assert.strictEqual(r.supplier, r.landed);
+    assert.strictEqual(RP.planSku({ ...s, product_id: "pilates-ball" }, p, today).order_by_in, 50 - 75 - 21);
+});
+
 ok("money owed: part-paid and unpaid studio orders, not paid, legacy or dead ones", () => {
     const o = (id, amt, paid, extra) => ({ id, created_at: "2026-11-17T06:30:00Z", guest_name: id, status: "delivered", channel: "wholesale", payment_method: "wholesale", amount_paise: amt * 100, amount_paid_paise: paid == null ? null : paid * 100, items: [{ product_name: "Mat", quantity: 2 }], ...extra });
     const rows = owedFrom([
