@@ -112,6 +112,7 @@
             <button class="nav" id="next" title="Next period">›</button></span>
         </div>
         <div class="tiles" id="tiles"></div>
+        <div class="card" id="margins" style="margin-bottom:14px"></div>
         <div class="card" id="monthly" style="margin-bottom:14px"><h2>Month by month</h2><p class="sub">Loading…</p></div>
         <div class="card" id="days" style="margin-bottom:14px"></div>
         <div class="grid2">
@@ -211,6 +212,7 @@
         document.getElementById("tiles").innerHTML = tiles.map(([k, v, dl]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${dl}</div>`).join("");
 
         renderDays(s.by_day);
+        renderMargins(d.margins, d.marginsPrev);
         renderFunnel(d.ga, s);
         const now = d.now || {};
         document.getElementById("colours").innerHTML = `<h2>Colours</h2><p class="sub">Units sold by colour</p>` +
@@ -302,6 +304,43 @@
     }
 
     const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+
+    // CM1 → CM4 waterfall: website (D2C), studios and the whole business.
+    const MISSING_LABEL = { "yoga-belt": "Belt", "capsule-1kg": "Dumbbells 1kg", "capsule-2kg": "Dumbbells 2kg", "weighted-ring-1": "Weighted Ring 1", "weighted-ring-2": "Weighted Ring 2", "weighted-ring-3": "Weighted Ring 3", "barbell-curve-7.5kg": "Barbell", "resistance-bands": "Resistance bands", "tumbler": "Tumbler", "mat-logo-laser": "Logo laser" };
+    function renderMargins(m, mp) {
+        const el = document.getElementById("margins");
+        if (!m || m.error) { el.innerHTML = `<h2>Profit per order (CM1 → CM4)</h2><p class="err">Couldn't load: ${esc((m && m.error) || "no data")}</p>`; return; }
+        const cols = [["Website", m.d2c], ["Studios", m.studios], ["Total", m.total]];
+        const minus = v => v ? "−" + inr(v) : "—";
+        const pc = v => v == null ? "" : ` <span style="color:#8a7f76;font-weight:400;">${v}%</span>`;
+        const row = (label, f, opts = {}) => `<tr${opts.cm ? ' style="background:#faf6f1;"' : ""}><td${opts.cm ? ' style="font-weight:600;"' : ""}>${label}</td>${cols.map(([, c]) => {
+            const v = f(c); return `<td class="r"${opts.cm ? ' style="font-weight:600;"' : ""}>${v}</td>`; }).join("")}</tr>`;
+        const only = (key, fn) => c => c === m.total || (key === "ads" && c === m.d2c) ? fn(c) : "—";
+        const t = m.total, tp = mp && !mp.error ? mp.total : null;
+        el.innerHTML = `<h2>Profit per order (CM1 → CM4)</h2>
+          <p class="sub">What's left at each step, without GST. CM3 is your marketing-adjusted profit; CM4 is after fixed costs (₹${num(m.assumptions.fixed_per_month)}/month, pro-rated).</p>
+          <div class="tiles" style="margin:10px 0 14px;">
+            ${[["CM1", t.cm1, t.cm1_pct, tp && tp.cm1], ["CM2", t.cm2, t.cm2_pct, tp && tp.cm2], ["CM3", t.cm3, t.cm3_pct, tp && tp.cm3], ["CM4 (after fixed)", t.cm4, t.cm4_pct, tp && tp.cm4]]
+              .map(([k, v, p, prev]) => `<div class="tile"><div class="k">${k}</div><div class="v" style="color:${v < 0 ? "#b4563a" : "var(--ink)"}">${inr(v)}</div>${p == null ? "" : `<span class="d">${p}% of net revenue</span>`}${prev == null ? "" : delta(v, prev)}</div>`).join("")}
+          </div>
+          <table><thead><tr><th></th>${cols.map(([n, c]) => `<th class="r">${n}<br><span style="font-weight:400;color:#a09890;">${num(c.orders)} orders</span></th>`).join("")}</tr></thead><tbody>
+            ${row("Net revenue (ex-GST)", c => inr(c.net_revenue))}
+            ${row("− Product cost (landed)", c => minus(c.product_cost))}
+            ${row("CM1", c => inr(c.cm1) + pc(c.cm1_pct), { cm: 1 })}
+            ${row("− Packaging", c => minus(c.packaging))}
+            ${row("− Shipping (estimate)", c => minus(c.shipping))}
+            ${row("− Payment & COD fees", c => minus(c.payment_fees))}
+            ${row("CM2", c => inr(c.cm2) + pc(c.cm2_pct), { cm: 1 })}
+            ${row("− Meta ads", only("ads", c => minus(c.ad_spend)))}
+            ${row("− Gifts & replacements sent", only("ads", c => minus(c.giveaways)))}
+            ${row("CM3", c => inr(c.cm3) + pc(c.cm3_pct), { cm: 1 })}
+            ${row("− Fixed costs", only("fixed", c => minus(c.fixed_costs)))}
+            ${row("CM4 (operating profit)", only("fixed", c => inr(c.cm4) + pc(c.cm4_pct)), { cm: 1 })}
+            ${row("CM3 per order", c => c.per_order ? inr(c.per_order.cm3) : "—")}
+          </tbody></table>
+          ${m.missing_costs.length ? `<p class="sub" style="color:#b4563a;margin-top:10px;">No cost entered yet for: ${m.missing_costs.map(id => esc(MISSING_LABEL[id] || id)).join(", ")}. Margins are overstated until these are added.</p>` : ""}
+          <p class="sub" style="margin-top:6px;">Shipping is estimated at ₹${m.assumptions.ship_base} + ₹${m.assumptions.ship_per_kg}/kg packed; Razorpay ${m.assumptions.gateway_rate * 100}% on online orders; ₹${m.assumptions.cod_fee} per COD order. Meta ads are charged to the website.</p>`;
+    }
 
     function setupBox(lines) { return `<div class="setup">${lines}</div>`; }
 
