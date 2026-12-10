@@ -57,7 +57,7 @@ ok("money owed: part-paid and unpaid studio orders, not paid, legacy or dead one
     const o = (id, amt, paid, extra) => ({ id, created_at: "2026-11-17T06:30:00Z", guest_name: id, status: "delivered", channel: "wholesale", payment_method: "wholesale", amount_paise: amt * 100, amount_paid_paise: paid == null ? null : paid * 100, items: [{ product_name: "Mat", quantity: 2 }], ...extra });
     const rows = owedFrom([
         o("sanjana", 123202, 83000), o("namrata", 79078, 0), o("legacy", 17688, null), o("reap", 6745, 6745),
-        o("gone", 5000, 0, { status: "cancelled" }), o("gift", 5000, 0, { payment_method: "creator_gift" }),
+        o("gone", 5000, 0, { status: "cancelled" }), { ...o("paise", 0, 0), amount_paise: 2842560, amount_paid_paise: 2842500 }, o("gift", 5000, 0, { payment_method: "creator_gift" }),
     ], [{ order_id: "namrata", expected_on: "2026-12-15", note: "Said this week" }], "2026-12-11");
     assert.deepStrictEqual(rows.map(r => r.id).sort(), ["namrata", "sanjana"]);
     const s = rows.find(r => r.id === "sanjana");
