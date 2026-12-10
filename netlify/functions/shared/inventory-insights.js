@@ -109,6 +109,7 @@ function inventoryInsights(inventory, orders, costs, opts = {}) {
             sku: r.sku, product_id: r.product_id, colour, colour_name: COLOUR_NAME[colour], hex: COLOUR_HEX[colour],
             stock: Math.max(0, r.stock || 0), damaged: r.damaged || 0, active: r.active !== false,
             unit_cost: cost[r.product_id] ?? null,
+            unit_price: r.price_paise != null ? r.price_paise / 100 : null,
             daily: new Array(days).fill(0), by_channel: {}, out_7: 0, out_30: 0, out_30_retail: 0, out_90: 0, last_out: null,
             incoming: [],
         };
@@ -165,13 +166,14 @@ function inventoryInsights(inventory, orders, costs, opts = {}) {
             runs_out_on: cover !== null && s.stock > 0 ? addDays(today, cover) : null,
             incoming_qty: incomingQty,
             stock_value: s.unit_cost != null ? Math.round(s.unit_cost * s.stock) : null,
+            retail_value: s.unit_price != null ? Math.round(s.unit_price * s.stock) : null,
         };
     });
 
     const products = PRODUCTS.map(p => {
         const rows = COLOURS.map(c => list.find(s => s.product_id === p.id && s.colour === c)).filter(Boolean);
         const sum = f => rows.reduce((a, r) => a + (r[f] || 0), 0);
-        return { id: p.id, name: p.name, skus: rows, stock: sum("stock"), out_30: sum("out_30"), out_90: sum("out_90"), incoming: sum("incoming_qty"), value: sum("stock_value") };
+        return { id: p.id, name: p.name, skus: rows, stock: sum("stock"), out_30: sum("out_30"), out_90: sum("out_90"), incoming: sum("incoming_qty"), value: sum("stock_value"), retail_value: sum("retail_value") };
     }).filter(p => p.skus.length);
 
     const totalDaily = new Array(days).fill(0);
@@ -191,6 +193,7 @@ function inventoryInsights(inventory, orders, costs, opts = {}) {
         totals: {
             units: list.reduce((a, s) => a + s.stock, 0),
             value: list.reduce((a, s) => a + (s.stock_value || 0), 0),
+            retail_value: list.reduce((a, s) => a + (s.retail_value || 0), 0),
             damaged: list.reduce((a, s) => a + s.damaged, 0),
             out_7: list.reduce((a, s) => a + s.out_7, 0),
             out_30: list.reduce((a, s) => a + s.out_30, 0),

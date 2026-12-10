@@ -21,7 +21,7 @@ exports.handler = async (event) => {
     const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
     try {
         const [inv, ord, costs] = await Promise.all([
-            sb.from("inventory").select("product_id, color, sku, stock, damaged, active"),
+            sb.from("inventory").select("product_id, color, sku, stock, damaged, active, price_paise"),
             sb.from("orders").select("created_at, status, channel, payment_method, items").gte("created_at", since),
             role === "owner" ? sb.from("product_costs").select("product_id, landed_cost_paise") : Promise.resolve({ data: [] }),
         ]);

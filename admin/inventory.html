@@ -31,7 +31,7 @@
         .card{background:var(--card);border:0.5px solid #e6e0d8;border-radius:14px;padding:18px 20px;margin-bottom:14px;}
         .card h2{font-size:13px;font-weight:600;color:var(--ink);margin-bottom:2px;}
         .card .sub{font-size:12px;color:var(--muted);margin-bottom:14px;line-height:1.5;}
-        .tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px;}
+        .tiles{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-bottom:14px;}
         .tile{background:var(--card);border:0.5px solid #e6e0d8;border-radius:14px;padding:14px 16px;}
         .tile .k{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
         .tile .v{font-size:26px;font-weight:500;color:var(--ink);margin:6px 0 4px;font-variant-numeric:tabular-nums;}
@@ -99,6 +99,7 @@
         .chrow .r{text-align:right;color:var(--ink);font-variant-numeric:tabular-nums;}
         .note{font-size:11.5px;color:var(--muted);margin-top:10px;line-height:1.55;}
         .err{color:var(--bad);font-size:13px;}
+        @media(max-width:1200px){.tiles{grid-template-columns:repeat(4,1fr);}}
         @media(max-width:1000px){.tiles{grid-template-columns:repeat(3,1fr);}.grid2{grid-template-columns:1fr;}.wall{grid-template-columns:120px repeat(4,1fr);}}
         @media(max-width:700px){.main{padding:16px;}.tiles{grid-template-columns:1fr 1fr;}.wall{grid-template-columns:repeat(2,1fr);}.wall .hd{display:none;}.pname{grid-column:1/-1;padding-top:12px;}.cell{min-height:104px;}.cell .n{font-size:24px;}.cell::before{content:attr(data-colour);display:block;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;}}
     </style>
@@ -247,7 +248,8 @@
         const seg = ["sold_out", "critical", "low", "healthy", "slow"].map(k => `<span style="width:${n(k) / skus.length * 100}%;background:${STATUS_COL[k]}" title="${STATUS[k]}: ${n(k)}"></span>`).join("");
         const tiles = [
             ["On the shelf", num(T.units), `${num(T.skus)} SKUs${T.damaged ? ` · ${T.damaged} damaged` : ""}`],
-            DATA.role === "owner" ? ["Stock value", inr(T.value), "at landed cost"] : ["Damaged", num(T.damaged), "set aside"],
+            ["Retail value", inr(T.retail_value), "if everything sold at full price (incl. GST)"],
+            DATA.role === "owner" ? ["Stock value", inr(T.value), `at landed cost${T.value ? ` · retail is ${(T.retail_value / T.value).toFixed(1)}× cost` : ""}`] : ["Damaged", num(T.damaged), "set aside"],
             ["Units out", num(T.out_30), `last ${DATA.velocity_days} days · ${num(T.out_7)} this week`],
             ["Overall runway", overall == null ? "—" : overall + " days", `at ${perDay.toFixed(1)} units a day`],
             ["Needs attention", num(n("sold_out") + n("critical") + n("low")), `${n("sold_out")} sold out · ${n("critical")} critical · ${n("low")} low<div class="riskbar">${seg}</div>`],
@@ -268,7 +270,7 @@
         let h = `<div></div>` + COLS.map(([, n, hex]) => `<div class="hd"><i style="background:${hex}"></i>${n}</div>`).join("");
         DATA.products.forEach(p => {
             const stack = COLS.map(([c, , hex]) => { const s = p.skus.find(x => x.colour === c); return s && p.stock ? `<span style="width:${s.stock / p.stock * 100}%;background:${hex}"></span>` : ""; }).join("");
-            h += `<div class="pname"><b>${esc(p.name)}</b><span>${num(p.stock)} on shelf · ${num(p.out_30)} out${p.incoming ? ` · +${num(p.incoming)} coming` : ""}</span><div class="stack">${stack}</div></div>`;
+            h += `<div class="pname"><b>${esc(p.name)}</b><span>${num(p.stock)} on shelf · ${num(p.out_30)} out${p.incoming ? ` · +${num(p.incoming)} coming` : ""}</span><span>${inr(p.retail_value)} at retail</span><div class="stack">${stack}</div></div>`;
             COLS.forEach(([c, cname, hex]) => {
                 const s = p.skus.find(x => x.colour === c);
                 if (!s) { h += `<div class="cell empty" data-colour="${cname}"><div class="meta" style="margin-top:0">Not made in ${cname}</div></div>`; return; }
@@ -382,7 +384,8 @@
                     <div class="stat"><div class="k">Out · 7 days</div><div class="v">${num(s.out_7)}</div></div>
                     <div class="stat"><div class="k">Out · ${DATA.velocity_days} days</div><div class="v">${num(s.out_30)}</div></div>
                     <div class="stat"><div class="k">Out · 90 days</div><div class="v">${num(s.out_90)}</div></div>
-                    ${DATA.role === "owner" ? `<div class="stat"><div class="k">Stock value</div><div class="v">${inr(s.stock_value)}</div></div><div class="stat"><div class="k">Landed / unit</div><div class="v">${inr(s.unit_cost)}</div></div>` : ""}
+                    <div class="stat"><div class="k">Retail value</div><div class="v">${inr(s.retail_value)}</div></div>
+                    ${DATA.role === "owner" ? `<div class="stat"><div class="k">Cost value</div><div class="v">${inr(s.stock_value)}</div></div><div class="stat"><div class="k">Landed / unit</div><div class="v">${inr(s.unit_cost)} <small>vs ${inr(s.unit_price)}</small></div></div>` : ""}
                     <div class="stat"><div class="k">Website only</div><div class="v">${s.days_cover_retail == null ? "—" : s.days_cover_retail}<small> days</small></div></div>
                 </div>
                 <div class="dr-sec">Units out, last 90 days</div>
