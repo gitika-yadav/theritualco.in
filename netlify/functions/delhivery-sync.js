@@ -5,6 +5,9 @@
 // 2. Four days after delivery, emails the customer once asking how they're
 //    finding it, with a link straight to the review form on each product page.
 //
+// 3. Records what Delhivery charges for each shipment (orders.shipping_cost_paise),
+//    so the profit dashboard uses real courier costs instead of an estimate.
+//
 // Triggered by cron-job.org every 3 hours:
 //   GET /.netlify/functions/delhivery-sync?secret=<CART_REMINDER_SECRET>   (&dry=1 to preview)
 
@@ -61,6 +64,89 @@ async function fetchStatuses(awbs) {
         });
     }
     return out;
+}
+
+// ── Courier cost ──
+// Delhivery's shipping-cost API prices a shipment on our own rate card. We give it the
+// weight Delhivery charged (from tracking) so it matches the invoice; GST is left out
+// because it's claimed back as input credit.
+const ORIGIN_PIN = process.env.DELHIVERY_ORIGIN_PIN || "110012";
+const COST_BATCH = 40;
+
+async function fetchShipments(awbs) {
+    const out = {};
+    for (let i = 0; i < awbs.length; i += 50) {
+        const chunk = awbs.slice(i, i + 50);
+        const res = await fetch(`${BASE}/api/v1/packages/json/?waybill=${chunk.join(",")}`, {
+            headers: { Authorization: `Token ${process.env.DELHIVERY_TOKEN}`, Accept: "application/json" },
+        });
+        const data = await res.json().catch(() => ({}));
+        (data.ShipmentData || []).forEach(s => { const sh = s.Shipment || {}; if (sh.AWB) out[String(sh.AWB)] = sh; });
+    }
+    return out;
+}
+
+function pinOf(order, sh) {
+    const c = (sh && sh.Consignee) || {};
+    const fromTrack = String(c.PinCode || c.Pincode || "").trim();
+    if (/^\d{6}$/.test(fromTrack)) return fromTrack;
+    const m = String(order.shipping_address || "").match(/(\d{6})\s*$/);
+    return m ? m[1] : null;
+}
+
+// Grams Delhivery billed on: their charged weight if tracking has it, else our packed weight.
+function chargedGrams(order, sh) {
+    const w = Number((sh && (sh.ChargedWeight || sh.ChargedWeightInGrams)) || 0);
+    if (w > 0) return Math.round(w < 100 ? w * 1000 : w); // some accounts report kg
+    const { PACKAGES, FALLBACK } = require("./shared/shipping-config");
+    let g = 0;
+    (order.items || []).forEach(i => {
+        const n = Number(i.quantity ?? i.qty ?? 1) || 1;
+        const parts = Array.isArray(i.kit_components) && i.kit_components.length
+            ? i.kit_components.map(k => ({ id: k.product_id, q: (Number(k.quantity) || 1) * n })) : [{ id: i.product_id, q: n }];
+        parts.forEach(p => { g += ((PACKAGES[p.id] || FALLBACK || { weight_g: 500 }).weight_g) * p.q; });
+    });
+    return g || 500;
+}
+
+async function quote({ ss, pin, grams, cod }) {
+    const qs = new URLSearchParams({ md: "S", ss, d_pin: pin, o_pin: ORIGIN_PIN, cgm: String(grams), pt: cod > 0 ? "COD" : "Pre-paid", cod: String(cod || 0) });
+    const res = await fetch(`${BASE}/api/kinko/v1/invoice/charges/.json?${qs}`, {
+        headers: { Authorization: `Token ${process.env.DELHIVERY_TOKEN}`, Accept: "application/json" },
+    });
+    const data = await res.json().catch(() => null);
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!res.ok || !row) throw new Error("Delhivery cost HTTP " + res.status);
+    const pre = Number(row.gross_amount ?? row.total_amount);
+    if (!(pre >= 0)) throw new Error("Delhivery cost: no amount");
+    return { amount: pre, cod_charge: Number(row.charge_COD) || 0, zone: row.zone || null };
+}
+
+async function recordCourierCosts(dry) {
+    const { data: rows, error } = await supabase.from("orders")
+        .select("id, status, tracking_number, items, shipping_address, payment_method, amount_paise, amount_paid_paise")
+        .eq("courier", "Delhivery").not("tracking_number", "is", null).is("shipping_cost_paise", null)
+        .in("status", ["delivered", "rto", "returned"]).order("created_at", { ascending: false }).limit(COST_BATCH);
+    if (error) throw error;
+    if (!rows || !rows.length) return [];
+    const ships = await fetchShipments(rows.map(o => String(o.tracking_number).trim()));
+    const done = [];
+    for (const o of rows) {
+        const sh = ships[String(o.tracking_number).trim()];
+        const pin = pinOf(o, sh);
+        if (!pin) continue;
+        const grams = chargedGrams(o, sh);
+        const cod = o.payment_method === "cod" ? Math.max(0, Math.round(((o.amount_paise || 0) - (o.amount_paid_paise || 0)) / 100)) : 0;
+        try {
+            const fwd = await quote({ ss: "Delivered", pin, grams, cod: ["rto", "returned"].includes(o.status) ? 0 : cod });
+            const back = ["rto", "returned"].includes(o.status) ? await quote({ ss: "RTO", pin, grams, cod: 0 }) : null;
+            const total = fwd.amount + (back ? back.amount : 0);
+            const detail = { forward: fwd.amount, cod_charge: fwd.cod_charge, rto: back ? back.amount : 0, grams, pin, zone: fwd.zone, charged_weight_from: sh && sh.ChargedWeight ? "delhivery" : "packed" };
+            if (!dry) await supabase.from("orders").update({ shipping_cost_paise: Math.round(total * 100), shipping_cost_detail: detail, shipping_cost_at: new Date().toISOString() }).eq("id", o.id);
+            done.push({ awb: o.tracking_number, rupees: Math.round(total) });
+        } catch (e) { console.error("[COURIER_COST]", o.tracking_number, e.message); }
+    }
+    return done;
 }
 
 // Unique products in the order (kits → their pieces), for the review links.
@@ -165,6 +251,12 @@ exports.handler = async (event) => {
             }
         }
 
+        // ── 1c. Courier cost per shipment ──
+        if (process.env.DELHIVERY_TOKEN) {
+            try { report.courier_costs = await recordCourierCosts(dry); }
+            catch (e) { console.error("[COURIER_COST]", e.message); report.courier_costs_error = e.message; }
+        }
+
         // ── 2. Review requests ──
         const { data: due, error: e2 } = await supabase.from("orders")
             .select("id, guest_name, guest_email, items, payment_method, status, delivered_at")
@@ -193,4 +285,4 @@ exports.handler = async (event) => {
     }
 };
 
-exports._test = { classify, productsIn, reviewEmail };
+exports._test = { classify, productsIn, reviewEmail, pinOf, chargedGrams, quote, recordCourierCosts };
