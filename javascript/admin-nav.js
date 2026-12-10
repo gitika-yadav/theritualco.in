@@ -8,6 +8,7 @@
         { group: "Sales",     href: "/admin/discounts",       label: "Discounts",       desc: "Discount codes" },
         { group: "Sales",     href: "/admin/wholesale-order", label: "Wholesale order", desc: "Create a B2B / wholesale order" },
         { group: "Sales",     href: "/admin/creator-order",   label: "Creator gift",    desc: "Send a ₹0 order to a creator" },
+        { group: "Sales",     href: "/admin/inventory",       label: "Inventory",       desc: "Stock, speed and runway by product and colour" },
         { group: "Events",    href: "/admin/events",          label: "Events",          desc: "Events, bookings and leads" },
         { group: "Events",    href: "/admin/event-order",     label: "Event stock",     desc: "Inventory sent out for events" },
         { group: "Marketing", href: "/admin/analytics",       label: "Analytics",       desc: "How the week went" },
@@ -20,7 +21,7 @@
         { group: "Company",   href: "/admin/agents",          label: "Agents",          desc: "Agent dashboard" },
     ];
     // Staff login ("<expires>.staff.<sig>"): orders, shipping and events only.
-    var STAFF_PAGES = ["/admin/orders", "/admin/wholesale-order", "/admin/creator-order", "/admin/events", "/admin/event-order"];
+    var STAFF_PAGES = ["/admin/orders", "/admin/wholesale-order", "/admin/creator-order", "/admin/inventory", "/admin/events", "/admin/event-order"];
     var isStaff = false;
     try { isStaff = (sessionStorage.getItem("rc_admin_token") || "").split(".")[1] === "staff"; } catch (e) {}
     if (isStaff) ADMIN_PAGES = ADMIN_PAGES.filter(function (p) { return STAFF_PAGES.indexOf(p.href) !== -1; });
