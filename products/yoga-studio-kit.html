@@ -20,7 +20,7 @@
     <meta property="og:site_name" content="The Ritual Co."/>
     <meta property="og:title" content="Yoga Studio Kit – Belt &amp; Block Bundle – The Ritual Co."/>
     <meta property="og:description" content="For the mat you already own. The Ritual Belt and two Ritual Blocks, bundled together. Free shipping across India."/>
-    <meta property="og:image" content="https://theritualco.in/images/yoga-belt-black-stretch.webp"/>
+    <meta property="og:image" content="https://theritualco.in/images/yoga-essentials-kit-black.webp"/>
     <meta property="og:url" content="https://theritualco.in/products/yoga-studio-kit"/>
     <meta name="twitter:card" content="summary_large_image"/>
     <link rel="icon" type="image/png" href="/images/favicon.png"/>
@@ -34,7 +34,7 @@
     <link rel="stylesheet" href="/css/product-page.css"/>
     <link rel="stylesheet" href="/css/kit-page.css"/>
 
-    <link rel="preload" as="image" href="/images/yoga-belt-black-stretch.webp"/>
+    <link rel="preload" as="image" href="/images/yoga-essentials-kit-black.webp"/>
 
     <script type="application/ld+json">
         {
@@ -55,7 +55,7 @@
             "name":"Yoga Studio Kit",
             "brand":{"@type":"Brand","name":"The Ritual Co."},
             "description":"The Ritual Belt and two Ritual Blocks bundled for the mat you already own.",
-            "image":["https://theritualco.in/images/yoga-belt-black-stretch.webp"],
+            "image":["https://theritualco.in/images/yoga-essentials-kit-black.webp","https://theritualco.in/images/yoga-essentials-kit-cream.webp","https://theritualco.in/images/yoga-essentials-kit-pink.webp"],
             "sku":"YKT-KT2",
             "category":"SportingGoods",
             "offers":{
@@ -121,8 +121,8 @@
 <div id="navbar-placeholder"></div>
 
 <main class="product">
-    <div class="product__visual" role="region" aria-label="Product image">
-        <img id="main-img" src="/images/yoga-belt-black-stretch.webp" alt="Yoga Studio Kit in Black – The Ritual Co." loading="eager"/>
+    <div class="product__visual is-portrait" role="region" aria-label="Product image">
+        <img id="main-img" src="/images/yoga-essentials-kit-black.webp" alt="Yoga Studio Kit in Black – The Ritual Co." loading="eager"/>
     </div>
 
     <section class="product__info" aria-label="Product details">
@@ -134,15 +134,15 @@
             <label class="opt__label">Colour &mdash; <span id="colour-name">Onyx Black</span></label>
             <div class="swatches" role="radiogroup" aria-label="Colour" style="gap:16px;">
                 <div class="swatch-wrap">
-                    <button class="swatch is-selected" data-name="Black" data-color="Black" data-img="/images/yoga-belt-black-stretch.webp" style="--sw:#1f1f1f" aria-label="Onyx Black" aria-checked="true" role="radio" onclick="selectColour(this)"></button>
+                    <button class="swatch is-selected" data-name="Black" data-color="Black" data-img="/images/yoga-essentials-kit-black.webp" style="--sw:#1f1f1f" aria-label="Onyx Black" aria-checked="true" role="radio" onclick="selectColour(this)"></button>
                     <span class="swatch-label">Onyx Black</span>
                 </div>
                 <div class="swatch-wrap">
-                    <button class="swatch" data-name="Cream" data-color="Cream" data-img="/images/yoga-belt-cream-1.webp" style="--sw:#f3eadf" aria-label="Vanilla Cream" aria-checked="false" role="radio" onclick="selectColour(this)"></button>
+                    <button class="swatch" data-name="Cream" data-color="Cream" data-img="/images/yoga-essentials-kit-cream.webp" style="--sw:#f3eadf" aria-label="Vanilla Cream" aria-checked="false" role="radio" onclick="selectColour(this)"></button>
                     <span class="swatch-label">Vanilla Cream</span>
                 </div>
                 <div class="swatch-wrap">
-                    <button class="swatch" data-name="Pink" data-color="Pink" data-img="/images/block-pink-backbend.webp" style="--sw:#f6c2d2" aria-label="Strawberry Milk" aria-checked="false" role="radio" onclick="selectColour(this)"></button>
+                    <button class="swatch" data-name="Pink" data-color="Pink" data-img="/images/yoga-essentials-kit-pink.webp" style="--sw:#f6c2d2" aria-label="Strawberry Milk" aria-checked="false" role="radio" onclick="selectColour(this)"></button>
                     <span class="swatch-label">Strawberry Milk</span>
                 </div>
                 <div class="swatch-wrap">
@@ -337,7 +337,7 @@
         }
         var color = document.querySelector('.swatch.is-selected');
         var colorVal = color ? color.dataset.color : 'Black';
-        var cartImg = (color && color.dataset.img) || '/images/yoga-belt-black-stretch.webp';
+        var cartImg = (color && color.dataset.img) || '/images/yoga-essentials-kit-black.webp';
         Cart.add({
             id: 'yoga-studio-kit',
             name: 'Yoga Studio Kit',
