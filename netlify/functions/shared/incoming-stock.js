@@ -20,6 +20,16 @@ const INCOMING = [
         .flatMap(id => split(id, { Pink: 5, Black: 5, Cream: 10, Coffee: 30 })),
     ...split("resistance-bands", { Pink: 20, Black: 20, Coffee: 60 }),
     ...split("resistance-loops", { Pink: 20, Black: 20, Cream: 20, Coffee: 40 }),
+
+    // Quadra QF029261211035 (invoice 11 Dec 2026): reorder of rings and dumbbells. Leaves China
+    // end of December, travels with the order above, so same ~20 Jan arrival.
+    // Dumbbell colour isn't written on the invoice; the photos show Oat Latte (confirm with Kony).
+    ...[
+        { product_id: "pilates-ring", colour: "Coffee", qty: 140 },
+        { product_id: "pilates-ring", colour: "Cream", qty: 70 },
+        { product_id: "capsule-2kg", colour: "Coffee", qty: 120 },
+        { product_id: "capsule-1kg", colour: "Coffee", qty: 90 },
+    ].map(i => ({ ...i, eta: "2027-01-20", ref: "Quadra QF029261211035", eta_estimate: true })),
 ];
 
 module.exports = { INCOMING };
