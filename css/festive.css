@@ -50,11 +50,12 @@ html.has-fest-bar body.tr-product-page .product__media { top: calc(84px + var(--
 .rc-fest-eyebrow span { color: var(--fest-accent); }
 
 /* Kit pages: small pill above the title */
-.rc-fest-kitbadge {
-    display: inline-block; align-self: flex-start; width: max-content; max-width: 100%;
-    margin: 6px 0 12px; padding: 6px 12px; border-radius: 20px; box-sizing: border-box;
+html span.rc-fest-kitbadge {
+    display: inline-block !important; align-self: flex-start; width: max-content !important; max-width: 100%;
+    margin: 6px 0 12px !important; padding: 6px 12px !important; border-radius: 20px; box-sizing: border-box;
     background: var(--fest-bg); color: var(--fest-ink);
-    font: 500 10px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: .1em; text-transform: uppercase;
+    font: 500 10px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important; letter-spacing: .1em; text-transform: uppercase;
+    height: auto !important;
 }
 
 /* Kit cards: pill on the image (an <i>, so card styles for <span> don't touch it) */

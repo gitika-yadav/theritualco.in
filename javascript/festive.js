@@ -54,7 +54,7 @@
     window.RC_FESTIVE = key;
 
     var css = document.createElement("link");
-    css.rel = "stylesheet"; css.href = "/css/festive.css?v=2";
+    css.rel = "stylesheet"; css.href = "/css/festive.css?v=3";
     document.head.appendChild(css);
     document.documentElement.classList.add("festive-" + key);
 
