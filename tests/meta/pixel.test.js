@@ -80,6 +80,39 @@ function page(url, { stored, html } = {}) {
         assert.ok(!dom.window.fbq || !dom.window.fbq.queue);
     });
 
+    await check("staff mode marks GA traffic internal and still drops ecommerce events", async () => {
+        const dom = new JSDOM("<!doctype html><head><script></script></head><body></body>", { url: "https://theritualco.in/?staff=on", runScripts: "outside-only" });
+        const calls = [];
+        dom.window.gtag = function () { calls.push(Array.from(arguments)); };
+        dom.window.eval(code);
+        dom.window.gtag("event", "add_to_cart", {});
+        dom.window.gtag("event", "page_view", {});
+        assert.strictEqual(JSON.stringify(calls[0]), JSON.stringify(["set", { traffic_type: "internal" }]));
+        assert.ok(!calls.some((c) => c[1] === "add_to_cart"));
+        assert.ok(calls.some((c) => c[1] === "page_view"));
+    });
+
+    await check("checkout page: InitiateCheckout when it opens, AddPaymentInfo on Place order", async () => {
+        const html = fs.readFileSync(path.join(root, "checkout.html"), "utf8");
+        const open = html.indexOf("trackMeta('InitiateCheckout'"), submit = html.indexOf("trackMeta('AddPaymentInfo'");
+        assert.ok(open > -1 && submit > open, "both events present, opening one first");
+        assert.ok(html.lastIndexOf("trackMeta('InitiateCheckout'") === open, "InitiateCheckout fires in one place only");
+        assert.ok(html.slice(open - 200, open).includes("bcSeen"), "once per cart, like GA begin_checkout");
+    });
+
+    await check("admin pages switch a signed-in browser to staff mode", async () => {
+        const src = fs.readFileSync(path.join(root, "javascript/admin-nav.js"), "utf8");
+        const dom = new JSDOM("<!doctype html><body></body>", { url: "https://theritualco.in/admin/orders", runScripts: "outside-only" });
+        const w = dom.window;
+        const block = src.slice(0, src.indexOf("})();") + 5);
+        w.eval(block);
+        assert.ok(!/trc_staff=1/.test(w.document.cookie), "not before signing in");
+        w.sessionStorage.setItem("rc_admin_token", "1.x");
+        w.eval(block);
+        assert.ok(/trc_staff=1/.test(w.document.cookie));
+        w.close();
+    });
+
     await check("no page still has its own inline Pixel PageView", async () => {
         const { execSync } = require("child_process");
         const out = execSync("grep -rl \"fbq('track', 'PageView')\" --include=*.html . | grep -v node_modules || true", { cwd: root, encoding: "utf8" }).trim();

@@ -1,3 +1,18 @@
+// Any browser signed in to an admin page is ours: switch it to staff mode
+// (see meta-pixel.js) so its shop visits, carts and test orders stay out of
+// Meta and GA ecommerce reports. Undo on a device with ?staff=off on any page.
+(function () {
+    try {
+        var mark = function () {
+            if (sessionStorage.getItem("rc_admin_token") && !/(^|;)\s*trc_staff=1/.test(document.cookie)) {
+                document.cookie = "trc_staff=1; path=/; max-age=63072000; SameSite=Lax";
+            }
+        };
+        mark();
+        setInterval(mark, 5000); // also catches signing in on this page
+    } catch (e) {}
+})();
+
 // Shared admin navigation. Add to any admin page with:
 //   <script src="/javascript/admin-nav.js" defer></script>
 // To add a new admin page, add it to ADMIN_PAGES below — the top bar

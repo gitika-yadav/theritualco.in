@@ -399,6 +399,17 @@
             items: Cart.get().items.map(i => Cart.gaItem(i))
         });
     }
+    // Meta InitiateCheckout = opened the checkout page (same once-per-cart rule as GA).
+    // Pressing "Place order" sends AddPaymentInfo below.
+    if (!bcSeen && Cart.count() > 0 && window.trackMeta) {
+        window.trackMeta('InitiateCheckout', {
+            content_ids: Cart.get().items.map(i => i.id),
+            content_type: 'product',
+            num_items: Cart.count(),
+            value: Cart.total(),
+            currency: 'INR'
+        });
+    }
     window.addEventListener("cart:updated", renderSummary);
 
     // ── Pre-fill if logged in ─────────────────────
@@ -581,7 +592,7 @@
             } catch (e) {}
         }
         if (window.trackMeta) {
-            window.trackMeta('InitiateCheckout', {
+            window.trackMeta('AddPaymentInfo', {
                 content_ids: Cart.get().items.map(i => i.id),
                 content_type: 'product',
                 num_items: Cart.count(),
