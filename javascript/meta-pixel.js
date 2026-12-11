@@ -39,12 +39,15 @@
     window.fbq = window.fbq && window.fbq.callMethod ? window.fbq : function () {};
     window.trackMeta = function () {};
 
-    // GA: drop ecommerce / conversion events, keep plain page views.
+    // GA: label everything from this browser as internal traffic (filterable in GA4),
+    // and drop ecommerce / conversion events, keeping plain page views.
+
     var BLOCK = ["purchase", "view_item", "view_item_list", "add_to_cart", "remove_from_cart", "begin_checkout", "view_cart",
         "add_payment_info", "select_promotion", "sign_up", "cart_restored", "generate_lead"];
     function wrap() {
         if (typeof window.gtag !== "function" || window.gtag.__staff) return;
         var orig = window.gtag;
+        try { orig("set", { traffic_type: "internal" }); } catch (e) {}
         window.gtag = function (cmd, name) {
             if (cmd === "event" && BLOCK.indexOf(name) !== -1) return;
             return orig.apply(this, arguments);
