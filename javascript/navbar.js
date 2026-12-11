@@ -66,6 +66,9 @@ if (typeof Cart === "undefined") {
     initCart();
 }
 
+// Seasonal touches (Christmas / New Year), switched on and off by date
+loadScript("/javascript/festive.js");
+
 // ── Auth state ────────────────────────────────
 (async () => {
     try {

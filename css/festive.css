@@ -1,0 +1,108 @@
+/* Seasonal touches added by /javascript/festive.js. Quiet, on-brand: no clipart. */
+:root { --fest-bg: #2f3a30; --fest-ink: #f3ead9; --fest-accent: #d8c3a0; --fest-bar-h: 36px; }
+html.festive-newyear { --fest-bg: #171717; --fest-ink: #f3ead9; --fest-accent: #d8c3a0; }
+
+/* Announcement bar: fixed above the navbar; the page and navbar move down by its height */
+#rc-fest-bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100000;
+    height: var(--fest-bar-h); padding: 0 44px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    background: var(--fest-bg); color: var(--fest-ink);
+    font: 400 12.5px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: .02em;
+    text-align: center; box-sizing: border-box;
+}
+#rc-fest-bar b { font-weight: 600; }
+#rc-fest-bar .rc-fest-spark { color: var(--fest-accent); font-size: 11px; }
+#rc-fest-bar .rc-fest-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#rc-fest-bar .rc-fest-link { color: var(--fest-accent); text-decoration: none; white-space: nowrap; border-bottom: 1px solid rgba(216,195,160,.45); }
+#rc-fest-bar .rc-fest-link:hover { border-bottom-color: var(--fest-accent); }
+#rc-fest-bar .rc-fest-x {
+    position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+    background: none; border: 0; color: var(--fest-ink); opacity: .7; font-size: 18px; line-height: 1; cursor: pointer; padding: 6px;
+}
+#rc-fest-bar .rc-fest-x:hover { opacity: 1; }
+html.has-fest-bar body { margin-top: var(--fest-bar-h) !important; }
+html.has-fest-bar .navbar { top: var(--fest-bar-h) !important; }
+html.has-fest-bar body.tr-product-page .product__media { top: calc(84px + var(--fest-bar-h)) !important; }
+@media (max-width: 900px) {
+    html.has-fest-bar .nav-links { top: calc(88px + var(--fest-bar-h)) !important; height: calc(100vh - 88px - var(--fest-bar-h)) !important; }
+}
+
+/* Homepage: its own trust bar under the navbar turns festive instead of adding a second bar */
+.v2-bar.rc-fest-v2bar { background: var(--fest-bg) !important; color: var(--fest-ink) !important; }
+.v2-bar.rc-fest-v2bar .rc-fest-msg { color: var(--fest-ink); }
+.v2-bar.rc-fest-v2bar .rc-fest-msg b { font-weight: 600; }
+.v2-bar.rc-fest-v2bar .rc-fest-msg i { font-style: normal; color: var(--fest-accent); margin-right: 6px; }
+@media (max-width: 700px) {
+    :root { --fest-bar-h: 44px; }
+    #rc-fest-bar { font-size: 11.5px; padding: 0 34px 0 14px; }
+    #rc-fest-bar .rc-fest-text { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    #rc-fest-bar .rc-fest-link { display: none; }
+    #rc-fest-bar .rc-fest-spark { display: none; }
+}
+
+/* Homepage hero eyebrow */
+.rc-fest-eyebrow {
+    display: inline-flex; align-items: center; gap: 6px; margin: 0 0 12px;
+    font: 500 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    letter-spacing: .16em; text-transform: uppercase; color: inherit; opacity: .85;
+}
+.rc-fest-eyebrow span { color: var(--fest-accent); }
+
+/* Kit pages: small pill above the title */
+html span.rc-fest-kitbadge {
+    display: inline-block !important; align-self: flex-start; width: max-content !important; max-width: 100%;
+    margin: 6px 0 12px !important; padding: 6px 12px !important; border-radius: 20px; box-sizing: border-box;
+    background: var(--fest-bg); color: var(--fest-ink);
+    font: 500 10px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important; letter-spacing: .1em; text-transform: uppercase;
+    height: auto !important;
+}
+
+/* Kit cards: pill on the image (an <i>, so card styles for <span> don't touch it) */
+i.rc-fest-badge {
+    position: absolute; left: 10px; bottom: 10px; z-index: 2;
+    padding: 5px 10px; border-radius: 20px;
+    background: var(--fest-bg); color: var(--fest-ink);
+    font: normal 500 9.5px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: .1em; text-transform: uppercase;
+    pointer-events: none; opacity: 1;
+}
+
+/* Checkout gift box: a festive edge */
+#gift-box.rc-fest-gift { border-color: var(--fest-accent) !important; }
+#gift-box.rc-fest-gift .gift-toggle__icon { color: var(--fest-bg); }
+
+#rc-fest-bar .rc-fest-count, .v2-bar.rc-fest-v2bar .rc-fest-msg b { color: var(--fest-accent); }
+
+/* Sparkle canvas over the homepage hero panel (text stays on top) */
+.rc-fest-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.v2-hero__panel > *:not(.rc-fest-canvas) { position: relative; z-index: 1; }
+
+/* Homepage: The Gift Edit */
+#rc-gift-edit { padding: 64px 7% 56px; background: #f7f2ec; text-align: center; }
+html.festive-christmas #rc-gift-edit { background: linear-gradient(180deg, #f7f2ec 0%, #efe9df 100%); }
+.rc-ge__eyebrow { font: 500 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #8b7360; margin: 0 0 12px; }
+.rc-ge__eyebrow span { color: var(--fest-accent); }
+html.festive-christmas .rc-ge__eyebrow { color: var(--fest-bg); }
+.rc-ge__title { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 400; font-size: clamp(30px, 4vw, 44px); color: #171717; margin: 0 0 8px; }
+.rc-ge__sub { font-size: 14px; color: #6b625a; margin: 0 0 34px; }
+.rc-ge__grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; max-width: 1180px; margin: 0 auto; }
+.rc-ge__card { display: flex; flex-direction: column; text-decoration: none; color: #171717; text-align: left; }
+.rc-ge__img { display: block; aspect-ratio: 4/5; border-radius: 10px; overflow: hidden; background: #ece6de; margin-bottom: 12px; position: relative; }
+.rc-ge__img img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s ease; }
+.rc-ge__card:hover .rc-ge__img img { transform: scale(1.03); }
+.rc-ge__tier { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--fest-bg); margin-bottom: 4px; }
+html.festive-newyear .rc-ge__tier { color: #8b7360; }
+.rc-ge__name { font-family: "Cormorant Garamond", Georgia, serif; font-size: 21px; line-height: 1.2; }
+.rc-ge__price { font-size: 13px; color: #6b625a; margin-top: 3px; }
+.rc-ge__more { margin: 28px 0 0; }
+.rc-ge__more a { color: #171717; font-size: 13px; letter-spacing: .04em; text-decoration: none; border-bottom: 1px solid #171717; padding-bottom: 2px; }
+@media (max-width: 900px) {
+    #rc-gift-edit { padding: 48px 20px 40px; }
+    .rc-ge__grid { grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .rc-ge__name { font-size: 18px; }
+}
+
+/* Product pages: gift line under Add to Cart */
+.rc-fest-giftline { font-size: 12.5px; color: #5a4f48; margin: 10px 0 0; line-height: 1.5; }
+.rc-fest-giftline span { color: var(--fest-accent); }
+html.festive-christmas .rc-fest-giftline span { color: var(--fest-bg); }
