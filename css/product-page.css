@@ -648,6 +648,11 @@ body.tr-product-page .review-form__status {
     body.tr-product-page .btn-primary:hover { transform: none; }
 }
 
+/* Kit photos shot in portrait (4:5): keep 4:5 on phones too, so nothing is cropped off */
+@media (max-width: 900px) {
+    body.tr-product-page .product__visual.is-portrait { aspect-ratio: 4 / 5; }
+}
+
 /* Block page — landscape photo, avoid cropping */
 body.tr-product-page .product__visual.is-contain img {
     object-fit: contain;
