@@ -169,7 +169,7 @@
         // ── Kit cards anywhere (shop, yoga, pilates, kits pages) ──
         document.querySelectorAll("a[href]").forEach(function (a) {
             if (!KIT_RE.test(a.getAttribute("href")) || !a.querySelector("img") || a.querySelector(".rc-fest-badge")) return;
-            addBadge(a);
+            addBadge(a.querySelector(".rc-ge__img") || a);   // Gift Edit cards: badge on the photo
         });
         document.querySelectorAll(".kit-card").forEach(function (card) {
             var btn = card.querySelector("a.kit-card__btn[href]");
