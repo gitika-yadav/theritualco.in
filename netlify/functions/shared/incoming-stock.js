@@ -23,7 +23,7 @@ const INCOMING = [
 
     // Quadra QF029261211035 (invoice 11 Dec 2026): reorder of rings and dumbbells. Leaves China
     // end of December, travels with the order above, so same ~20 Jan arrival.
-    // Dumbbell colour isn't written on the invoice; the photos show Oat Latte (confirm with Kony).
+    // Dumbbells are all Oat Latte (confirmed 11 Dec; not written on the invoice).
     ...[
         { product_id: "pilates-ring", colour: "Coffee", qty: 140 },
         { product_id: "pilates-ring", colour: "Cream", qty: 70 },
