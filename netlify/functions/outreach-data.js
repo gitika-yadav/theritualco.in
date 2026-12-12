@@ -25,16 +25,10 @@ function request(options, body) {
     });
 }
 
+// Owner or staff login (shared admin session token).
+const { verifyAdminToken } = require("./shared/verify-admin-token");
 function validateToken(token) {
-    if (!token) return false;
-    const [expires, hmac] = token.split(".");
-    if (!expires || !hmac) return false;
-    if (Date.now() > parseInt(expires, 10)) return false;
-    const expected = crypto
-        .createHmac("sha256", process.env.ADMIN_PASSWORD)
-        .update(expires)
-        .digest("hex");
-    return hmac === expected;
+    return verifyAdminToken(token);
 }
 
 function supabaseReq(path, method, body, params) {
