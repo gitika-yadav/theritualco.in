@@ -16,7 +16,7 @@ function isRateLimited(ip) {
     e.count++; rateLimitMap.set(ip, e); return false;
 }
 
-async function sendEmail({ to, replyTo, subject, html }) {
+async function sendEmail({ to, cc, replyTo, subject, html }) {
     const body = {
         from: "The Ritual Co <hello@theritualco.in>",
         to,
@@ -24,6 +24,7 @@ async function sendEmail({ to, replyTo, subject, html }) {
         html,
     };
     if (replyTo) body.reply_to = replyTo;
+    if (cc) body.cc = cc;
     const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -93,8 +94,12 @@ exports.handler = async (event) => {
 
     try {
         // Notify owner — this is the email YOU receive
+        // Collabs, press and studio/wholesale enquiries go to the marketing team (owner copied);
+        // orders, products and everything else stay with the owner only.
+        const forMarketing = /press|collab|wholesale|studio/i.test(cleanTopic);
         await sendEmail({
-            to: "theritualcoofficial@gmail.com",
+            to: forMarketing ? (process.env.MARKETING_EMAIL || "marketing@theritualco.in") : "theritualcoofficial@gmail.com",
+            cc: forMarketing ? "theritualcoofficial@gmail.com" : undefined,
             replyTo: cleanEmail, // so you can reply straight to the customer
             subject: `✉️ Contact form — ${cleanTopic} — ${cleanName}`,
             html: `
@@ -113,7 +118,7 @@ exports.handler = async (event) => {
         // Auto-acknowledge the sender
         await sendEmail({
             to: cleanEmail,
-            replyTo: "theritualcoofficial@gmail.com",
+            replyTo: forMarketing ? (process.env.MARKETING_EMAIL || "marketing@theritualco.in") : "theritualcoofficial@gmail.com",
             subject: "We've got your message — The Ritual Co.",
             html: `
 <div style="font-family:Georgia,serif;max-width:520px;margin:0 auto;color:#3a3330;padding:40px 24px;">
