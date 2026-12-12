@@ -47,6 +47,8 @@
     try { isStaff = (sessionStorage.getItem("rc_admin_token") || "").split(".")[1] === "staff"; } catch (e) {}
     if (isStaff) ADMIN_PAGES = ADMIN_PAGES.filter(function (p) { return STAFF_PAGES.indexOf(p.href) !== -1; });
     window.RC_ADMIN_PAGES = ADMIN_PAGES;
+    window.RC_STAFF_PAGES = STAFF_PAGES;
+    window.RC_IS_STAFF = isStaff;
 
     var path = location.pathname.replace(/\.html$/, "").replace(/\/+$/, "") || "/";
 
