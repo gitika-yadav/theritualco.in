@@ -223,6 +223,7 @@ async function sendGiftEmail({ to, name, items }) {
         },
         body: JSON.stringify({
             from: "The Ritual Co. <hello@theritualco.in>",
+            reply_to: process.env.MARKETING_EMAIL || "marketing@theritualco.in",
             to,
             subject: "Your gift is on its way ✦ The Ritual Co.",
             html: `

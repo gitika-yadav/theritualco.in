@@ -147,7 +147,7 @@ async function sendEmail(to, subject, html) {
         headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({
             from: "The Ritual Co. <hello@theritualco.in>",
-            reply_to: "theritualcoofficial@gmail.com",
+            reply_to: [process.env.MARKETING_EMAIL || "marketing@theritualco.in", "theritualcoofficial@gmail.com"], // events team + owner
             to, subject, html,
         }),
     });

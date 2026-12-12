@@ -52,14 +52,14 @@ function supabaseReq(path, method, body, params) {
 
 async function sendEmail(to, subject, message, contactName) {
     const html = '<!DOCTYPE html><html><body style="font-family:-apple-system,sans-serif;max-width:560px;margin:0 auto;padding:32px 16px">' +
-        '<p style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:#6b6660;margin-bottom:24px">The Ritual Co · hello@theritualco.in</p>' +
+        '<p style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:#6b6660;margin-bottom:24px">The Ritual Co · marketing@theritualco.in</p>' +
         '<div style="font-size:14px;line-height:1.8;color:#1a1814;white-space:pre-wrap">' + message + '</div>' +
         '</body></html>';
 
     const payload = JSON.stringify({
         from: "Gitika — The Ritual Co <" + FROM_EMAIL + ">",
         to: [to],
-        reply_to: "theritualcoofficial@gmail.com",
+        reply_to: [process.env.MARKETING_EMAIL || "marketing@theritualco.in", "theritualcoofficial@gmail.com"], // replies reach the marketing team and the owner
         subject,
         html,
     });
