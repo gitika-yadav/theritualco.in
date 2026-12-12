@@ -5,6 +5,7 @@
 // Stock comes live from the Supabase `inventory` table (by SKU).
 
 const { createClient } = require('@supabase/supabase-js');
+const { sellable, colorFromSku } = require('./stock-reserve');
 
 const SITE = 'https://theritualco.in';
 const BRAND = 'The Ritual Co.';
@@ -96,7 +97,7 @@ async function loadAvailability(logTag) {
         const { data, error } = await db.from('inventory').select('sku, stock, active');
         if (error) throw error;
         stock = {};
-        (data || []).forEach(r => { stock[r.sku] = r.active === false ? 0 : (r.stock || 0); });
+        (data || []).forEach(r => { stock[r.sku] = r.active === false ? 0 : sellable(r.stock, colorFromSku(r.sku)); });
     } catch (err) {
         console.error(`[${logTag}] inventory fetch failed:`, err.message || err);
     }

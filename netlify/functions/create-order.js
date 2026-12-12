@@ -5,6 +5,7 @@ const { isProdHost, trackPurchase } = require("./shared/ga4");
 const { sendPurchase } = require("./shared/meta-capi");
 const { giftRows } = require("./shared/owner-email");
 const { createClient } = require("@supabase/supabase-js");
+const { sellable } = require("./shared/stock-reserve");
 const { PRODUCT_MAP, resolveProductKey } = require("./shared/product-map");
 const { KIT_MAP, PREORDER_SHIPS, resolveKitVariant } = require("./shared/kit-map");
 const { walletSummary, planCoins, reserveCoins, releaseCoins } = require("./shared/wallet");
@@ -96,7 +97,7 @@ exports.handler = async (event) => {
 
                     // ── Stock guard: every piece of the kit must be in stock ──
                     const need = (comp.qty || 1) * kitQty;
-                    const have = (Number(inv.stock) || 0) - (reserved[resKey(comp.product_id, compColor)] || 0);
+                    const have = sellable(inv.stock, compColor) - (reserved[resKey(comp.product_id, compColor)] || 0);
                     if (have < need) {
                         shortOf = shortOf || (compProduct.name + " (" + compColor + ")");
                         // Pre-order kits keep going so the full kit is recorded; others stop here.
@@ -177,7 +178,7 @@ exports.handler = async (event) => {
             const qty         = Math.max(1, Math.min(10, parseInt(item.qty) || 1));
 
             // ── Stock guard: reject if insufficient remaining units ──
-            const remaining = (Number(inv.stock) || 0) - (reserved[resKey(product.id, item.color)] || 0);
+            const remaining = Math.max(0, sellable(inv.stock, item.color || "default") - (reserved[resKey(product.id, item.color)] || 0));
             const isPreorder = remaining < qty && !!product.preorder;
             if (remaining < qty && !isPreorder) {
                 return {

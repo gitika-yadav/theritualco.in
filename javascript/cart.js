@@ -79,6 +79,8 @@ function norm(key) {
                 const w = (weight || "").toLowerCase();
                 return w.indexOf("2") === 0 ? "capsule-2kg" : "capsule-1kg";
             }
+            // Pilates kits with the 2 kg dumbbell option have their own availability entry.
+            if (/^pilates-.*-kit$/.test(id) && String(weight || "").toLowerCase().indexOf("2") === 0) return id + "-2kg";
             return id;
         }
 
