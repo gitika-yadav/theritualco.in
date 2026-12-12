@@ -11,6 +11,7 @@
 // action: "event_pool"        → returns { pool, events } for the form.
 
 const { createClient } = require("@supabase/supabase-js");
+const { hasArea, getTokenFromEvent } = require("./shared/verify-admin-token");
 const { PRODUCT_MAP, resolveProductKey } = require("./shared/product-map");
 const { poolAvailable, poolSnapshot } = require("./shared/event-pool");
 
@@ -29,7 +30,8 @@ exports.handler = async (event) => {
 
         // ── Auth: require matching secret ─────────────
         const secret = process.env.CREATOR_ORDER_SECRET;
-        if (secret && body.secret !== secret) {
+        // A signed-in admin with the orders area (owner, staff, ops) needs no key.
+        if (secret && body.secret !== secret && !hasArea(getTokenFromEvent(event), "orders")) {
             return { statusCode: 401, body: JSON.stringify({ error: "Unauthorised" }) };
         }
 

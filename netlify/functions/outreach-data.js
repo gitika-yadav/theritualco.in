@@ -25,10 +25,10 @@ function request(options, body) {
     });
 }
 
-// Owner or staff login (shared admin session token).
-const { verifyAdminToken } = require("./shared/verify-admin-token");
+// Owner, staff or marketing login (admin session token with the marketing area).
+const { hasArea } = require("./shared/verify-admin-token");
 function validateToken(token) {
-    return verifyAdminToken(token);
+    return hasArea(token, "marketing");
 }
 
 function supabaseReq(path, method, body, params) {

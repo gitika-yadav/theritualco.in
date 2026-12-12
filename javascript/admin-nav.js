@@ -40,15 +40,37 @@
         { group: "Marketing", href: "/admin/roi-simulator",   label: "ROI simulator",   desc: "Channel ROI simulator" },
         { group: "Company",   href: "/admin/compliance",      label: "Compliance",      desc: "IORO Movement filings tracker" },
         { group: "Company",   href: "/admin/agents",          label: "Agents",          desc: "Agent dashboard" },
+        { group: "Company",   href: "/admin/team",            label: "Team & logins",   desc: "Add people, give them a role, see who did what" },
     ];
-    // Staff login ("<expires>.staff.<sig>"): orders, shipping and events only.
-    var STAFF_PAGES = ["/admin/orders", "/admin/wholesale-order", "/admin/creator-order", "/admin/inventory", "/admin/stock-log", "/admin/events", "/admin/event-plans", "/admin/event-order", "/admin/newsletter", "/admin/outreach"];
-    var isStaff = false;
-    try { isStaff = (sessionStorage.getItem("rc_admin_token") || "").split(".")[1] === "staff"; } catch (e) {}
-    if (isStaff) ADMIN_PAGES = ADMIN_PAGES.filter(function (p) { return STAFF_PAGES.indexOf(p.href) !== -1; });
+    // Which pages each login can open (the functions behind them check the same roles).
+    //   staff     → the shared STAFF_PASSWORD login ("<expires>.staff.<sig>"), kept for now
+    //   ops       → Fulfilment / Ops team logins: orders, shipping, stock, events
+    //   marketing → Marketing team logins: events, event plans, newsletter, outreach
+    var ROLE_PAGES = {
+        staff: ["/admin/orders", "/admin/wholesale-order", "/admin/creator-order", "/admin/inventory", "/admin/stock-log", "/admin/events", "/admin/event-plans", "/admin/event-order", "/admin/newsletter", "/admin/outreach"],
+        ops: ["/admin/orders", "/admin/wholesale-order", "/admin/creator-order", "/admin/inventory", "/admin/stock-log", "/admin/events", "/admin/event-plans", "/admin/event-order"],
+        marketing: ["/admin/events", "/admin/event-plans", "/admin/newsletter", "/admin/outreach"],
+    };
+    var ROLE_LABEL = { owner: "Owner", staff: "Staff", ops: "Fulfilment / Ops", marketing: "Marketing" };
+    var STAFF_PAGES = ROLE_PAGES.staff;
+    var role = null, userName = "";
+    try {
+        var tok = sessionStorage.getItem("rc_admin_token") || "";
+        var parts = tok.split(".");
+        if (tok && Date.now() < parseInt(parts[0], 10)) {
+            role = parts.length === 2 ? "owner" : parts[1];
+            if (parts.length === 5) { try { userName = decodeURIComponent(escape(atob(parts[3].replace(/-/g, "+").replace(/_/g, "/")))); } catch (e) {} }
+        }
+    } catch (e) {}
+    var isStaff = !!role && role !== "owner";
+    if (isStaff) ADMIN_PAGES = ADMIN_PAGES.filter(function (p) { return (ROLE_PAGES[role] || []).indexOf(p.href) !== -1; });
     window.RC_ADMIN_PAGES = ADMIN_PAGES;
+    window.RC_ROLE_PAGES = ROLE_PAGES;
+    window.RC_ROLE_LABEL = ROLE_LABEL;
     window.RC_STAFF_PAGES = STAFF_PAGES;
     window.RC_IS_STAFF = isStaff;
+    window.RC_ROLE = role;
+    window.RC_USER_NAME = userName;
 
     var path = location.pathname.replace(/\.html$/, "").replace(/\/+$/, "") || "/";
 
@@ -62,7 +84,9 @@
         "#rc-admin-nav a.on{color:#1a1714;background:#f5f2ee;}" +
         "#rc-admin-nav .rc-home{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#f5f2ee;margin-right:8px;}" +
         "#rc-admin-nav .rc-sep{width:1px;height:16px;background:#4a423d;margin:0 6px;flex:none;}" +
-        "#rc-admin-nav .rc-site{margin-left:auto;}";
+        "#rc-admin-nav .rc-who{margin-left:auto;color:#8a8079;font-size:12px;padding:0 8px;flex:none;}" +
+        "#rc-admin-nav .rc-site{margin-left:auto;}" +
+        "#rc-admin-nav .rc-who + .rc-site{margin-left:0;}";
 
     function build() {
         if (document.getElementById("rc-admin-nav")) return;
@@ -95,6 +119,13 @@
             if (path === p.href) { a.className = "on"; a.setAttribute("aria-current", "page"); }
             nav.appendChild(a);
         });
+
+        if (role) {
+            var who = document.createElement("span");
+            who.className = "rc-who";
+            who.textContent = (userName ? userName + " · " : "") + ROLE_LABEL[role];
+            nav.appendChild(who);
+        }
 
         var site = document.createElement("a");
         site.href = "/";

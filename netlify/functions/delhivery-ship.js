@@ -15,7 +15,8 @@
 //      DELHIVERY_ENV=staging to use Delhivery's test server
 
 const { createClient } = require("@supabase/supabase-js");
-const { verifyAdminToken, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { verifyAdminToken, getTokenFromEvent, hasArea } = require("./shared/verify-admin-token");
+const { logActivity } = require("./shared/admin-users");
 const { PICKUP_LOCATION, PACKAGES, FALLBACK, WHAT } = require("./shared/shipping-config");
 
 const BASE = process.env.DELHIVERY_ENV === "staging"
@@ -238,7 +239,7 @@ async function fetchWaybills(count) {
 
 exports.handler = async (event) => {
     if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed" });
-    if (!verifyAdminToken(getTokenFromEvent(event))) return json(401, { error: "Unauthorized" });
+    if (!hasArea(getTokenFromEvent(event), "orders")) return json(401, { error: "Unauthorized" });
     if (!process.env.DELHIVERY_TOKEN) return json(500, { error: "DELHIVERY_TOKEN is not set in Netlify" });
 
     const body = JSON.parse(event.body || "{}");
@@ -363,6 +364,7 @@ exports.handler = async (event) => {
         await supabase.from("orders").update({ tracking_number: waybill, courier: "Delhivery",
             shipment_boxes: boxWaybills.length > 1 ? boxWaybills : null }).eq("id", order.id);
 
+        await logActivity(supabase, event, "order_shipped", { order_id: order.id, waybill });
         return json(200, { waybill, box_waybills: boxWaybills });
     } catch (err) {
         console.error("[DELHIVERY]", err);

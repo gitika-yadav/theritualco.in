@@ -383,7 +383,7 @@
     }
 
     // Staff tokens look like "<expires>.staff.<sig>"; the server enforces what staff can load.
-    function isStaff() { return (SESSION_TOKEN || "").split(".")[1] === "staff"; }
+    function isStaff() { const p = (SESSION_TOKEN || "").split("."); return !!SESSION_TOKEN && p.length !== 2; } // any login that isn't the owner
     function applyRole() { document.body.classList.toggle("is-staff", isStaff()); }
 
     async function unlock() {

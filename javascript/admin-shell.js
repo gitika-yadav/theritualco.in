@@ -24,14 +24,16 @@
             body: opts.body ? JSON.stringify(opts.body) : undefined,
         });
         if (res.status === 401) {
-            if (RC.isStaff()) throw new Error("This page is for the owner login.");
+            if (RC.isStaff()) throw new Error("Your login can't open this. Ask Gitika if you need it.");
             sessionStorage.removeItem("rc_admin_token"); location.reload(); throw new Error("Signed out");
         }
         const d = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(d.error || ("Error " + res.status));
         return d;
     };
-    RC.isStaff = () => (RC.token || "").split(".")[1] === "staff";
+    // Any login that isn't the owner (shared staff password, or a team login: ops / marketing).
+    RC.role = () => { const p = (RC.token || "").split("."); return RC.token ? (p.length === 2 ? "owner" : p[1]) : null; };
+    RC.isStaff = () => !!RC.token && RC.role() !== "owner";
 
     RC.toast = function (msg) {
         let t = document.getElementById("toast");

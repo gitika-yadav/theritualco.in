@@ -1,5 +1,5 @@
 // netlify/functions/admin-event-plans.js
-// Backs /admin/event-plans. Owner or staff.
+// Backs /admin/event-plans. Anyone with the events area (owner, staff, ops, marketing).
 //   GET                                                    → { plans, deliverables, stock, events }
 //   POST {action:"save_plan", id?, name, starts_at, venue, address, contact_name, contact_phone, notes, status, linked_event_id, template?}
 //   POST {action:"add_task", plan_id, title, kind, owner, due_date}
@@ -8,7 +8,7 @@
 //   POST {action:"send_brief", id}                         → emails the brief for that plan now
 
 const { createClient } = require("@supabase/supabase-js");
-const { adminRole, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { adminRole, hasArea, getTokenFromEvent } = require("./shared/verify-admin-token");
 const { loadOps, dayBeforeBriefs } = require("./shared/event-ops");
 const { sendTeamEmail, istDayOf, istAddDays, MARKETING_EMAIL } = require("./shared/team-email");
 
@@ -29,7 +29,7 @@ const TEMPLATE = [
 
 exports.handler = async (event) => {
     const role = adminRole(getTokenFromEvent(event));
-    if (!role) return json(401, { error: "Unauthorized" });
+    if (!role || !hasArea(getTokenFromEvent(event), "events")) return json(401, { error: "Unauthorized" });
     const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
 
     try {

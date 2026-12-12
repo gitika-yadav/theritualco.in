@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Set up your login — The Ritual Co.</title>
+    <meta name="robots" content="noindex, nofollow"/>
+    <meta name="referrer" content="no-referrer"/>
+    <style>
+        *{box-sizing:border-box;margin:0;padding:0;}
+        body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f2ee;color:#2b2420;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;}
+        .c{background:#fff;border:0.5px solid #e0dbd4;border-radius:16px;padding:32px 28px;max-width:400px;width:100%;}
+        .w{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#a09890;margin-bottom:10px;}
+        h1{font-size:21px;font-weight:500;margin-bottom:8px;}
+        p{font-size:14px;line-height:1.6;color:#6f655d;margin-bottom:16px;}
+        input{width:100%;border:0.5px solid #d6cec4;border-radius:10px;padding:12px;font:inherit;font-size:15px;margin-bottom:10px;}
+        button{width:100%;background:#2b2420;color:#f5f2ee;border:none;border-radius:10px;padding:12px;font:inherit;font-size:15px;cursor:pointer;}
+        button:disabled{opacity:.5;}
+        .err{color:#9a3a3a;font-size:13px;min-height:18px;margin-bottom:8px;}
+        a{color:#7a6a5e;}
+    </style>
+</head>
+<body>
+<div class="c" id="box">
+    <div class="w">The Ritual Co. · Team</div>
+    <h1 id="h">Checking your link…</h1>
+    <p id="p"></p>
+    <form id="f" hidden>
+        <input type="password" id="pw1" placeholder="Choose a password (10+ characters)" autocomplete="new-password" minlength="10" required/>
+        <input type="password" id="pw2" placeholder="Type it again" autocomplete="new-password" required/>
+        <div class="err" id="err"></div>
+        <button id="go">Save my password</button>
+    </form>
+</div>
+<script>
+    const t = new URLSearchParams(location.search).get("t") || "";
+    history.replaceState(null, "", "/admin/setup"); // keep the one-time link out of history
+    const $ = id => document.getElementById(id);
+    const fn = "/.netlify/functions/team-setup";
+    (async () => {
+        const r = await fetch(fn + "?t=" + encodeURIComponent(t)).catch(() => null);
+        const d = r ? await r.json().catch(() => ({})) : {};
+        if (!r || !r.ok) { $("h").textContent = "Link not valid"; $("p").textContent = d.error || "Ask Gitika for a new link."; return; }
+        $("h").textContent = "Hi " + d.name + ", choose your password";
+        $("p").textContent = "You'll sign in to the admin as " + d.role_label + ". Use a password only you know; it's how the team log knows it was you.";
+        $("f").hidden = false; $("pw1").focus();
+    })();
+    $("f").onsubmit = async (e) => {
+        e.preventDefault();
+        const a = $("pw1").value, b = $("pw2").value;
+        if (a.length < 10) return $("err").textContent = "Use at least 10 characters.";
+        if (a !== b) return $("err").textContent = "The two passwords don't match.";
+        $("go").disabled = true; $("err").textContent = "";
+        const r = await fetch(fn, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t, password: a }) }).catch(() => null);
+        const d = r ? await r.json().catch(() => ({})) : {};
+        $("go").disabled = false;
+        if (!r || !r.ok) return $("err").textContent = d.error || "Something went wrong. Try again.";
+        $("box").innerHTML = '<div class="w">The Ritual Co. · Team</div><h1>All set</h1><p>Your password is saved. Sign in at <a href="/admin/">theritualco.in/admin</a>: open any page and enter it.</p>';
+    };
+</script>
+</body>
+</html>

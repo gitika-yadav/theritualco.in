@@ -44,6 +44,7 @@ node tests/ga4/items.test.js
 node tests/ga4/utm.test.js
 node tests/ga4/socks-emi.test.js
 node tests/admin/staff.test.js
+node tests/admin/team.test.js
 node tests/meta/emq.test.js
 node tests/meta/pixel.test.js
 node tests/payments/settle.test.js

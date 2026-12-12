@@ -3,10 +3,11 @@
 //   GET ?days=60                      → { log, pool, skus }
 //   POST {action:"adjust", sku, mode:"add"|"set", qty, reason, field:"stock"|"damaged"}
 //   POST {action:"explain", id, reason}   → adds a reason to an unexplained change
-// Owner and staff (staff run the shelf); the actor is recorded as their role.
+// Anyone with the inventory area (owner, staff, ops). The actor is the person's name for team logins, else the role.
 
 const { createClient } = require("@supabase/supabase-js");
-const { adminRole, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { adminRole, adminUser, hasArea, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { logActivity } = require("./shared/admin-users");
 const { unitsOf, normColour } = require("./shared/inventory-insights");
 
 const json = (statusCode, body) => ({ statusCode, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify(body) });
@@ -60,7 +61,10 @@ function skuStories(inventory, orders, moves, events) {
 
 exports.handler = async (event) => {
     const role = adminRole(getTokenFromEvent(event));
-    if (!role) return json(401, { error: "Unauthorized" });
+    if (!role || !hasArea(getTokenFromEvent(event), "inventory")) return json(401, { error: "Unauthorized" });
+    // Team logins are recorded by name ("Kashish"), owner/staff by role.
+    const me = adminUser(getTokenFromEvent(event));
+    const actor = me.userId ? me.name : role;
     const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
 
     try {
@@ -71,12 +75,13 @@ exports.handler = async (event) => {
             if (b.action === "adjust") {
                 const qty = parseInt(b.qty, 10);
                 if (!b.sku || !Number.isFinite(qty) || (b.mode === "add" && qty === 0) || (b.mode === "set" && qty < 0)) return json(400, { error: "Pick a SKU and a quantity" });
-                const { data, error } = await sb.rpc("adjust_stock", { p_sku: b.sku, p_mode: b.mode === "set" ? "set" : "add", p_qty: qty, p_reason: reason, p_actor: role, p_field: b.field === "damaged" ? "damaged" : "stock" });
+                const { data, error } = await sb.rpc("adjust_stock", { p_sku: b.sku, p_mode: b.mode === "set" ? "set" : "add", p_qty: qty, p_reason: reason, p_actor: actor, p_field: b.field === "damaged" ? "damaged" : "stock" });
                 if (error) throw error;
+                await logActivity(sb, event, "stock_adjust", { sku: b.sku, mode: b.mode === "set" ? "set" : "add", qty, reason });
                 return json(200, { ok: true, value: data });
             }
             if (b.action === "explain") {
-                const { error } = await sb.from("stock_log").update({ reason, actor: role }).eq("id", b.id).is("reason", null);
+                const { error } = await sb.from("stock_log").update({ reason, actor }).eq("id", b.id).is("reason", null);
                 if (error) throw error;
                 return json(200, { ok: true });
             }
