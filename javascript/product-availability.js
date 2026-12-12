@@ -3,7 +3,8 @@
    Drives "In stock" / "Out of stock" state from the live Supabase
    `inventory` table via /.netlify/functions/get-availability.
 
-    Sold out when  stock = 0   (remaining units exhausted).
+    Sold out when  stock = 0   (sellable units exhausted; some colours keep a
+    safety reserve — see netlify/functions/shared/stock-reserve.js).
     Back in stock automatically when stock is raised in the DB.
 
    Used on:
@@ -35,7 +36,14 @@
         "pilates-ball":     { ids: ["pilates-ball"], weightAware: false },
         "the-ritual-ball":  { ids: ["pilates-ball"], weightAware: false },
         "pilates-ring":     { ids: ["pilates-ring"], weightAware: false },
-        "the-ritual-ring":  { ids: ["pilates-ring"], weightAware: false }
+        "the-ritual-ring":  { ids: ["pilates-ring"], weightAware: false },
+        // Kits: availability from get-availability's kit entries (every piece
+        // in the chosen colour must be sellable); "-2kg" = 2 kg dumbbell option.
+        "pilates-complete-kit": { ids: ["pilates-complete-kit", "pilates-complete-kit-2kg"], weightAware: true },
+        "pilates-starter-kit":  { ids: ["pilates-starter-kit", "pilates-starter-kit-2kg"], weightAware: true },
+        "pilates-sculpt-kit":   { ids: ["pilates-sculpt-kit", "pilates-sculpt-kit-2kg"], weightAware: true },
+        "yoga-essentials-kit":  { ids: ["yoga-essentials-kit"], weightAware: false },
+        "yoga-studio-kit":      { ids: ["yoga-studio-kit"], weightAware: false }
     };
 
     var CACHE_KEY = "ritual_availability_cache";

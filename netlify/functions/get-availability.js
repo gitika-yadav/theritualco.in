@@ -21,6 +21,8 @@
 // without worrying about "Cream" vs "cream".
 
 const { createClient } = require("@supabase/supabase-js");
+const { sellable } = require("./shared/stock-reserve");
+const { KIT_MAP, resolveKitVariant } = require("./shared/kit-map");
 
 const supabase = createClient(
     process.env.SUPABASE_URL,
@@ -58,7 +60,8 @@ exports.handler = async (event) => {
 
             if (!availability[pid]) availability[pid] = { in_stock: false, colors: {} };
 
-            const remaining = Number(row.stock) || 0;
+            // Website-sellable units: safety stock (shared/stock-reserve.js) is held back.
+            const remaining = sellable(row.stock, row.color);
             const sold = Number(row.sold) || 0;
             const inStock = remaining > 0;
 
@@ -70,6 +73,38 @@ exports.handler = async (event) => {
                 early_bird: sold < Number(row.early_bird_limit || 0),
             };
             if (inStock) availability[pid].in_stock = true;
+        }
+
+        // Kits: in stock in a colour only while every piece in that colour is.
+        // Kits with 1 kg dumbbells also get a "<kit>-2kg" entry for the 2 kg option.
+        if (!requested) {
+            const stockOf = (pid, color) => {
+                const rec = availability[pid];
+                const c = rec && rec.colors[String(color).toLowerCase().replace(/\s+/g, "")];
+                return c ? c.stock : 0;
+            };
+            for (const kit of Object.values(KIT_MAP)) {
+                if (kit.components.some(c => c.color)) continue; // fixed-colour sets (sock trio) stay as before
+                const first = availability[kit.components[0].product_id];
+                if (!first) continue;
+                const colours = Object.values(first.colors).map(c => c.color);
+                const variants = [["", "1kg"]];
+                if (kit.components.some(c => c.product_id === "capsule-1kg")) variants.push(["-2kg", "2kg"]);
+                for (const [suffix, weight] of variants) {
+                    const { components } = resolveKitVariant(kit, { weight });
+                    const entry = { in_stock: false, colors: {} };
+                    for (const colour of colours) {
+                        const units = Math.min(...components.map(comp => {
+                            const compColour = (comp.colorMap && comp.colorMap[colour]) || colour;
+                            return Math.floor(stockOf(comp.product_id, compColour) / (comp.qty || 1));
+                        }));
+                        const key = String(colour).toLowerCase().replace(/\s+/g, "");
+                        entry.colors[key] = { in_stock: units > 0, stock: units, color: colour, kit: true };
+                        if (units > 0) entry.in_stock = true;
+                    }
+                    availability[kit.id + suffix] = entry;
+                }
+            }
         }
 
         return {
