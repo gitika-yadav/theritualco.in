@@ -20,7 +20,9 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
 const RESEND_KEY = process.env.RESEND_API_KEY;
 const FROM_EMAIL = "hello@theritualco.in";
-const TO_EMAIL = "theritualcoofficial@gmail.com";
+// Creator/influencer reports go to the marketing team inbox (Google Workspace).
+// Orders, payments and finance emails stay on the owner's private Gmail.
+const TO_EMAIL = process.env.MARKETING_EMAIL || "marketing@theritualco.in";
 
 // ── BRAND CONTEXT ─────────────────────────────────────────────────────────────
 const BRAND = {
