@@ -17,12 +17,28 @@
         .card:hover{border-color:#3a3330;transform:translateY(-1px);}
         .card b{display:block;font-size:15px;font-weight:500;color:#1a1714;margin-bottom:4px;}
         .card span{font-size:12px;color:#8a8079;}
+        .card{position:relative;}
+        .flag{position:absolute;top:12px;right:12px;font-size:10px;letter-spacing:.04em;padding:3px 8px;border-radius:99px;font-weight:500;}
+        .flag.staff{background:#e6f2e2;color:#2f6b2a;}
+        .flag.owner{background:#f1ece6;color:#8a7f76;}
+        .card b{padding-right:86px;}
+        .legend{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:#fff;border:0.5px solid #e0dbd4;border-radius:12px;padding:12px 16px;margin:-12px 0 8px;font-size:13px;color:#6f655d;}
+        .legend .flag{position:static;}
+        .legend button{margin-left:auto;background:#1a1714;color:#f5f2ee;border:none;border-radius:8px;padding:7px 12px;font-size:12px;cursor:pointer;}
+        body.preview .card.owner-only{display:none;}
+        body.preview h2.empty{display:none;}
     </style>
 </head>
 <body>
 <main>
     <div class="eyebrow">The Ritual Co.</div>
     <h1>Admin</h1>
+    <div class="legend" id="legend" hidden>
+        <span class="flag staff">👥 Staff can see</span>
+        <span class="flag owner">🔒 Owner only</span>
+        <span id="legend-count"></span>
+        <button id="preview-btn" type="button">Preview staff view</button>
+    </div>
     <div id="menu"></div>
 </main>
 <script src="/javascript/admin-nav.js"></script>
@@ -46,8 +62,34 @@
             var b = document.createElement("b"); b.textContent = p.label;
             var s = document.createElement("span"); s.textContent = p.desc;
             a.appendChild(b); a.appendChild(s);
+            // Owner view: flag which pages the staff login can also open.
+            if (!window.RC_IS_STAFF) {
+                var staff = (window.RC_STAFF_PAGES || []).indexOf(p.href) !== -1;
+                var f = document.createElement("em");
+                f.className = "flag " + (staff ? "staff" : "owner");
+                f.textContent = staff ? "👥 Staff" : "🔒 Owner";
+                f.title = staff ? "The staff login can open this page" : "Only your owner login can open this page";
+                a.appendChild(f);
+                if (!staff) a.classList.add("owner-only");
+            }
             groups[p.group].appendChild(a);
         });
+        if (!window.RC_IS_STAFF) {
+            var pages = window.RC_ADMIN_PAGES || [];
+            var n = pages.filter(function (p) { return (window.RC_STAFF_PAGES || []).indexOf(p.href) !== -1; }).length;
+            document.getElementById("legend").hidden = false;
+            document.getElementById("legend-count").textContent = "Staff can open " + n + " of " + pages.length + " pages.";
+            var btn = document.getElementById("preview-btn");
+            btn.onclick = function () {
+                var on = document.body.classList.toggle("preview");
+                btn.textContent = on ? "Show all pages" : "Preview staff view";
+                document.querySelectorAll("#menu .grid").forEach(function (g) {
+                    var visible = g.querySelectorAll(".card:not(.owner-only)").length;
+                    g.previousElementSibling.classList.toggle("empty", on && !visible);
+                    g.style.display = on && !visible ? "none" : "";
+                });
+            };
+        }
     })();
 </script>
 </body>
