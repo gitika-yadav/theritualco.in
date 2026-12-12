@@ -180,7 +180,11 @@
         else RC.drawer(`<div class="dr"><div class="dr-head"><h3>Order list</h3><button class="dr-x" onclick="RC.closeDrawer()">✕</button></div><pre class="list">${esc(text)}</pre></div>`);
     };
 
-    RC.boot({ title: "Reorder planner", onReady: load });
+    RC.boot({ title: "Reorder planner", onReady: () => {
+        // Owner only: the plan is built on landed costs and cash needed.
+        if (RC.isStaff()) { document.querySelector(".main").innerHTML = `<div class="card"><h2>Owner only</h2><p class="sub">The reorder planner is only available with the owner login.</p></div>`; return; }
+        load();
+    } });
 </script>
 <script src="/javascript/admin-nav.js" defer></script>
 </body>

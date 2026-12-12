@@ -42,7 +42,7 @@
         { group: "Company",   href: "/admin/agents",          label: "Agents",          desc: "Agent dashboard" },
     ];
     // Staff login ("<expires>.staff.<sig>"): orders, shipping and events only.
-    var STAFF_PAGES = ["/admin/orders", "/admin/wholesale-order", "/admin/creator-order", "/admin/inventory", "/admin/reorder", "/admin/stock-log", "/admin/events", "/admin/event-plans", "/admin/event-order"];
+    var STAFF_PAGES = ["/admin/orders", "/admin/wholesale-order", "/admin/creator-order", "/admin/inventory", "/admin/stock-log", "/admin/events", "/admin/event-plans", "/admin/event-order"];
     var isStaff = false;
     try { isStaff = (sessionStorage.getItem("rc_admin_token") || "").split(".")[1] === "staff"; } catch (e) {}
     if (isStaff) ADMIN_PAGES = ADMIN_PAGES.filter(function (p) { return STAFF_PAGES.indexOf(p.href) !== -1; });
