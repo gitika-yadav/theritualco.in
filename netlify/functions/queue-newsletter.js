@@ -7,7 +7,8 @@
 // Sends through Resend's batch API (100 per call) so a full list finishes in seconds.
 
 const { google } = require("googleapis");
-const { adminRole, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { adminRole, hasArea, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { logActivity } = require("./shared/admin-users");
 
 const json = (statusCode, body) => ({ statusCode, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify(body) });
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -95,7 +96,7 @@ exports.handler = async (event) => {
     // Accepts the admin session token in x-admin-token or the page's legacy x-newsletter-secret header.
     const token = getTokenFromEvent(event) || event.headers?.["x-newsletter-secret"] || event.headers?.["X-Newsletter-Secret"];
     const role = adminRole(token);
-    if (!role) return json(401, { error: "Please sign in again" });
+    if (!role || !hasArea(token, "marketing")) return json(401, { error: "Please sign in again" });
 
     let p;
     try { p = JSON.parse(event.body || "{}"); } catch { return json(400, { error: "Bad request" }); }
@@ -127,6 +128,10 @@ exports.handler = async (event) => {
         catch (e) { failed += chunk.length; failures.push(...chunk.map((r) => r.email)); console.error("[NEWSLETTER_BATCH]", e.message); }
     }
     console.info(`[NEWSLETTER] ${role} sent=${sent} failed=${failed} subject="${subject}"`);
+    try {
+        const { createClient } = require("@supabase/supabase-js");
+        if (process.env.SUPABASE_URL) await logActivity(createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY), event, "newsletter", { subject, count: sent, all: !custom.length });
+    } catch (e) { console.warn("activity log:", e.message); }
     return json(200, { sent, failed, failures });
 };
 

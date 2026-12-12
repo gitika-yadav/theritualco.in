@@ -174,7 +174,7 @@
     let SESSION_TOKEN = null, EVENTS = [], EDIT_ID = null, GUEST_EVENT = null, BOOKINGS = [];
     // Staff tokens look like "<expires>.staff.<sig>"; the server hides revenue and refuses refunds for them.
     const isPaid = b => (b.amount_paise || 0) > 0 || !!b.paid;
-    function applyRole() { document.body.classList.toggle("is-staff", (SESSION_TOKEN || "").split(".")[1] === "staff"); }
+    function applyRole() { document.body.classList.toggle("is-staff", !!SESSION_TOKEN && (SESSION_TOKEN || "").split(".").length !== 2); }
     const SITE = location.origin;
     const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     const rupees = n => "₹" + Number(n || 0).toLocaleString("en-IN");

@@ -13,7 +13,8 @@
 // All actions require the same admin session token used by orders.html/compliance.html.
 
 const { createClient } = require("@supabase/supabase-js");
-const { verifyAdminToken, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { verifyAdminToken, getTokenFromEvent, hasArea } = require("./shared/verify-admin-token");
+const { logActivity } = require("./shared/admin-users");
 const { poolAvailable: poolAvailableFor } = require("./shared/event-pool");
 const { stockOutEmail, stockBackEmail } = require("./shared/event-ops");
 const { sendTeamEmail } = require("./shared/team-email");
@@ -32,7 +33,7 @@ const poolAvailable = (product_id, color) => poolAvailableFor(supabase, product_
 
 exports.handler = async (event) => {
     const token = getTokenFromEvent(event);
-    if (!verifyAdminToken(token)) {
+    if (!hasArea(token, "inventory")) {
         return { statusCode: 401, body: JSON.stringify({ error: "Unauthorised" }) };
     }
 
@@ -45,10 +46,16 @@ exports.handler = async (event) => {
         if (event.httpMethod === "POST") {
             const body = JSON.parse(event.body || "{}");
             if (body.action === "list") return await listEvents();
-            if (body.action === "add") return await addItem(body);
-            if (body.action === "return") return await markReturn(body);
-            if (body.action === "return_batch") return await markReturnBatch(body);
-            if (body.action === "pool_move") return await poolMove(body);
+            const run = { add: addItem, return: markReturn, return_batch: markReturnBatch, pool_move: poolMove }[body.action];
+            if (run) {
+                const res = await run(body);
+                if (res.statusCode === 200) {
+                    const units = body.action === "add" ? Number(body.qty_leased) : body.action === "pool_move" ? Number(body.qty)
+                        : body.action === "return" ? Number(body.qty_returned) : (body.items || []).reduce((s, i) => s + (Number(i.qty_returned) || 0), 0);
+                    await logActivity(supabase, event, "event_stock", { action: { add: "out", return: "back", return_batch: "back", pool_move: "pool" }[body.action], event: body.event_name || null, units: units || null });
+                }
+                return res;
+            }
             if (body.action === "notify_out") {
                 const rows = Array.isArray(body.rows) ? body.rows.filter(r => Number(r.qty_leased) > 0) : [];
                 if (!body.event_name || !rows.length) return { statusCode: 400, body: JSON.stringify({ error: "event_name and rows required" }) };

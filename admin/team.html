@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Team &amp; logins — The Ritual Co. (Admin)</title>
+    <meta name="robots" content="noindex, nofollow"/>
+    <link rel="stylesheet" href="/css/admin-shell.css"/>
+    <style>
+        .add{display:grid;grid-template-columns:1fr 170px 1fr auto;gap:8px;align-items:center;}
+        .add input,.add select,td select{border:0.5px solid #d6cec4;border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;background:#fff;}
+        .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;background:#f1ece6;color:#6f655d;white-space:nowrap;}
+        .pill.ok{background:#e6f2e2;color:#2f6b2a;}
+        .pill.wait{background:#fbf1dc;color:#8a5a12;}
+        .pill.off{background:#f6e3e3;color:#9a3a3a;}
+        .invite{background:#fbf8f4;border:1px dashed #d6cec4;border-radius:10px;padding:12px 14px;margin-top:12px;font-size:13px;line-height:1.6;}
+        .invite code{display:block;word-break:break-all;background:#fff;border:0.5px solid #e6e0d8;border-radius:6px;padding:8px;margin:6px 0 8px;font-size:12px;}
+        .roles{display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px;line-height:1.6;color:#6f655d;}
+        .roles b{color:#2b2420;}
+        .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;}
+        .muted{color:#9a8f86;font-size:12px;}
+        @media (max-width:700px){.add,.roles{grid-template-columns:1fr;}}
+    </style>
+</head>
+<body>
+<div id="app">
+    <div class="main">
+        <div class="controls"><h1>Team &amp; logins</h1></div>
+        <p class="sub">Everyone gets their own password and only the pages for their role. You add the person; they choose their password from a one-time link, so nobody else sees it.</p>
+
+        <div class="card">
+            <h2>Add a person</h2>
+            <p class="sub">With an email, the setup link is emailed to them. Either way you can copy it or send it on WhatsApp.</p>
+            <div class="add">
+                <input id="a-name" placeholder="Name, e.g. Kashish" maxlength="60"/>
+                <select id="a-role"><option value="marketing">Marketing</option><option value="ops">Fulfilment / Ops</option></select>
+                <input id="a-email" type="email" placeholder="Email (optional)"/>
+                <button class="btn dark" id="a-go">Add &amp; get link</button>
+            </div>
+            <div id="invite"></div>
+        </div>
+
+        <div class="card">
+            <h2>People</h2>
+            <div id="people"></div>
+        </div>
+
+        <div class="card">
+            <h2>What each role can open</h2>
+            <div class="roles">
+                <div><b>📣 Marketing</b><br/>Events, Event plans, Newsletter (test sends only; sending to all subscribers stays with you), Outreach.<br/><span class="muted">No orders, payments, customers, stock or money.</span></div>
+                <div><b>📦 Fulfilment / Ops</b><br/>Orders (ship, update, check payment), Wholesale order, Creator gift, Inventory, Stock log, Events, Event plans, Event stock.<br/><span class="muted">No revenue or stock value, no cancelling orders, no finance pages.</span></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Recent activity</h2>
+            <p class="sub">Orders updated or shipped, stock moved, newsletters sent: who did it and when.</p>
+            <div id="activity"></div>
+        </div>
+    </div>
+</div>
+
+<script src="/javascript/admin-shell.js"></script>
+<script>
+    const ROLE = { marketing: "📣 Marketing", ops: "📦 Fulfilment / Ops", owner: "Owner", staff: "Staff (shared)" };
+    const ACTION = {
+        order_status: d => `Order ${d.order_id || ""} → ${d.status || ""}`,
+        order_shipped: d => `Booked Delhivery for order ${d.order_id || ""}`,
+        stock_adjust: d => `Stock ${d.sku || ""}: ${d.mode === "set" ? "set to" : (d.qty > 0 ? "+" : "")}${d.qty} (${d.reason || ""})`,
+        event_stock: d => `Event stock ${d.action || ""}${d.event ? " · " + d.event : ""}${d.units ? " · " + d.units + " units" : ""}`,
+        newsletter: d => `Newsletter "${d.subject || ""}" to ${d.count || 0}`,
+        payment_check: d => `Checked payment for order ${d.order_id || ""}`,
+    };
+    let DATA = { users: [], activity: [] };
+
+    function status(u) {
+        if (!u.active) return '<span class="pill off">Removed</span>';
+        if (u.password_set_at) return '<span class="pill ok">Active</span>';
+        return '<span class="pill wait">Link sent, password not set</span>';
+    }
+    function render() {
+        const ppl = DATA.users;
+        document.getElementById("people").innerHTML = !ppl.length ? '<p class="muted">Nobody yet. Add Kashish above.</p>' : `
+            <table class="t"><thead><tr><th>Name</th><th>Role</th><th>Status</th><th class="hide-sm">Last sign-in</th><th></th></tr></thead><tbody>
+            ${ppl.map(u => `<tr>
+                <td><b>${RC.esc(u.name)}</b>${u.email ? `<br/><span class="muted">${RC.esc(u.email)}</span>` : ""}</td>
+                <td><select data-role="${u.id}" ${u.active ? "" : "disabled"}>
+                    <option value="marketing" ${u.role === "marketing" ? "selected" : ""}>Marketing</option>
+                    <option value="ops" ${u.role === "ops" ? "selected" : ""}>Fulfilment / Ops</option></select></td>
+                <td>${status(u)}</td>
+                <td class="hide-sm">${u.last_login_at ? RC.when(u.last_login_at) : "—"}</td>
+                <td><div class="acts">
+                    ${u.active ? `<button class="btn" data-invite="${u.id}" title="Also how to reset a forgotten password">${u.password_set_at ? "Reset password" : "New link"}</button>
+                    <button class="btn" data-off="${u.id}">Remove access</button>`
+                    : `<button class="btn" data-on="${u.id}">Restore</button>`}
+                </div></td></tr>`).join("")}
+            </tbody></table>`;
+        const act = DATA.activity;
+        document.getElementById("activity").innerHTML = !act.length ? '<p class="muted">Nothing yet.</p>' : `
+            <table class="t"><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>
+            ${act.map(a => `<tr><td style="white-space:nowrap">${RC.when(a.at)}</td><td>${RC.esc(a.user_name || ROLE[a.role] || a.role)}</td>
+                <td>${RC.esc((ACTION[a.action] || (() => a.action))(a.detail || {}))}</td></tr>`).join("")}
+            </tbody></table>`;
+    }
+    function showInvite(r, verb) {
+        const u = r.user, url = r.invite_url;
+        const msg = `Hi ${u.name}, here's your link to set up your Ritual Co. admin login (works once, for 3 days): ${url}\nAfter that, sign in at https://theritualco.in/admin with your password.`;
+        document.getElementById("invite").innerHTML = `<div class="invite">
+            <b>${RC.esc(u.name)}</b> ${verb}. ${r.emailed ? `Setup link emailed to ${RC.esc(u.email)}.` : "Send them this setup link:"}
+            <code id="inv-url">${RC.esc(url)}</code>
+            <button class="btn" id="inv-copy">Copy link</button>
+            <a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Send on WhatsApp</a>
+            <div class="muted" style="margin-top:6px">Works once, for 3 days. Lost it? Click "New link" next to their name.</div></div>`;
+        document.getElementById("inv-copy").onclick = () => navigator.clipboard.writeText(url).then(() => RC.toast("Link copied"));
+    }
+    async function load() {
+        try { DATA = await RC.api("admin-team"); render(); }
+        catch (e) { document.getElementById("people").innerHTML = `<p class="muted">${RC.esc(e.message)}</p>`; }
+    }
+    async function act(body, msg) {
+        try { const r = await RC.api("admin-team", { body }); if (msg) RC.toast(msg); await load(); return r; }
+        catch (e) { RC.toast(e.message); }
+    }
+    document.getElementById("a-go").onclick = async () => {
+        const name = document.getElementById("a-name").value.trim();
+        if (!name) return RC.toast("Add a name");
+        const r = await act({ action: "add", name, role: document.getElementById("a-role").value, email: document.getElementById("a-email").value.trim() });
+        if (r) { showInvite(r, "added"); document.getElementById("a-name").value = ""; document.getElementById("a-email").value = ""; }
+    };
+    document.getElementById("people").addEventListener("click", async (e) => {
+        const t = e.target;
+        if (t.dataset.invite) {
+            const u = DATA.users.find(x => x.id === t.dataset.invite);
+            if (u.password_set_at && !confirm(`Send ${u.name} a link to choose a new password? Their current one keeps working until they use it.`)) return;
+            const r = await act({ action: "invite", id: t.dataset.invite });
+            if (r) { showInvite(r, "has a new link"); window.scrollTo({ top: 0, behavior: "smooth" }); }
+        }
+        if (t.dataset.off) {
+            const u = DATA.users.find(x => x.id === t.dataset.off);
+            if (!confirm(`Remove ${u.name}'s access? They can't sign in again (a session already open ends within 8 hours). You can restore it later.`)) return;
+            act({ action: "deactivate", id: t.dataset.off }, "Access removed");
+        }
+        if (t.dataset.on) act({ action: "activate", id: t.dataset.on }, "Access restored");
+    });
+    document.getElementById("people").addEventListener("change", (e) => {
+        if (e.target.dataset.role) act({ action: "set_role", id: e.target.dataset.role, role: e.target.value }, "Role updated: takes effect at their next sign-in");
+    });
+    RC.boot({ title: "Team & logins", onReady: load });
+</script>
+<script src="/javascript/admin-nav.js" defer></script>
+</body>
+</html>

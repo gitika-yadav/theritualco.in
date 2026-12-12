@@ -1,6 +1,7 @@
 const { createClient } = require("@supabase/supabase-js");
 const { trackRefund } = require("./shared/ga4");
-const { verifyAdminToken, adminRole, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { hasArea, adminRole, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { logActivity } = require("./shared/admin-users");
 const { emailEarnedCoins } = require("./shared/wallet");
 
 async function sendEmail({ to, subject, html }) {
@@ -23,7 +24,7 @@ async function sendEmail({ to, subject, html }) {
 exports.handler = async (event) => {
     if (event.httpMethod !== "POST") return { statusCode: 405, body: "Method Not Allowed" };
 
-    if (!verifyAdminToken(getTokenFromEvent(event))) {
+    if (!hasArea(getTokenFromEvent(event), "orders")) {
         return { statusCode: 401, body: "Unauthorized" };
     }
 
@@ -240,6 +241,7 @@ exports.handler = async (event) => {
         }).then(() => { emailed = true; }).catch(e => console.error("[CANCEL_EMAIL_ERROR]", e.message));
     }
 
+    await logActivity(supabase, event, "order_status", { order_id, status, tracking_number: tracking_number || null });
     return { statusCode: 200, body: JSON.stringify({ success: true, restocked, unrestocked, courier_cancelled: courierCancelled, emailed }) };
 };
 

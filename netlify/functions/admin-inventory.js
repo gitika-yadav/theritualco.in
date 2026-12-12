@@ -3,7 +3,7 @@
 // (product × colour). One call per page load. Money fields are owner only.
 
 const { createClient } = require("@supabase/supabase-js");
-const { adminRole, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { adminRole, hasArea, getTokenFromEvent } = require("./shared/verify-admin-token");
 const { inventoryInsights } = require("./shared/inventory-insights");
 const { INCOMING } = require("./shared/incoming-stock");
 
@@ -23,7 +23,7 @@ function stripMoney(x) {
 
 exports.handler = async (event) => {
     const role = adminRole(getTokenFromEvent(event));
-    if (!role) return json(401, { error: "Unauthorized" });
+    if (!role || !hasArea(getTokenFromEvent(event), "inventory")) return json(401, { error: "Unauthorized" });
 
     const q = event.queryStringParameters || {};
     const velocityDays = [7, 14, 30, 60].includes(Number(q.velocity)) ? Number(q.velocity) : 30;

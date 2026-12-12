@@ -5,6 +5,7 @@
 // morning briefing pick it up automatically.
 
 const { createClient } = require("@supabase/supabase-js");
+const { hasArea, getTokenFromEvent } = require("./shared/verify-admin-token");
 
 const supabase = createClient(
     process.env.SUPABASE_URL,
@@ -20,7 +21,8 @@ exports.handler = async (event) => {
         const body = JSON.parse(event.body);
 
         const secret = process.env.CREATOR_ORDER_SECRET;
-        if (secret && body.secret !== secret) {
+        // A signed-in admin with the orders area (owner, staff, ops) needs no key.
+        if (secret && body.secret !== secret && !hasArea(getTokenFromEvent(event), "orders")) {
             return { statusCode: 401, body: JSON.stringify({ error: "Unauthorised" }) };
         }
 

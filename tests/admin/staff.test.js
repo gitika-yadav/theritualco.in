@@ -89,7 +89,7 @@ const login = async (password) => {
     });
     await check("admin menu shows staff only their pages", async () => {
         const nav = fs.readFileSync(path.join(root, "javascript/admin-nav.js"), "utf8");
-        assert.ok(/STAFF_PAGES = \["\/admin\/orders"/.test(nav) && !/STAFF_PAGES[^\n]*analytics/.test(nav));
+        assert.ok(/staff: \["\/admin\/orders"/.test(nav) && !/(staff|ops|marketing): \[[^\n]*analytics/.test(nav));
     });
 
     // ── Limits inside the pages staff can use ──

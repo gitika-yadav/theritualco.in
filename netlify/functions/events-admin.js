@@ -11,8 +11,8 @@
 const crypto = require("crypto");
 const Razorpay = require("razorpay");
 const { createClient } = require("@supabase/supabase-js");
-const { adminRole, getTokenFromEvent } = require("./shared/verify-admin-token");
-let ROLE = null; // set per request: "owner" | "staff"
+const { adminRole, hasArea, getTokenFromEvent } = require("./shared/verify-admin-token");
+let ROLE = null; // set per request: "owner" | "staff" | "ops" | "marketing" (anything not owner is treated as staff)
 const { REFUND_HOURS, confirmationEmail, cancellationEmail, sendEmail, json } = require("./shared/events");
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
@@ -29,7 +29,7 @@ function slugify(title, startsAt) {
 exports.handler = async (event) => {
     if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed" });
     ROLE = adminRole(getTokenFromEvent(event));
-    if (!ROLE) return json(401, { error: "Unauthorized" });
+    if (!ROLE || !hasArea(getTokenFromEvent(event), "events")) return json(401, { error: "Unauthorized" });
 
     let body;
     try { body = JSON.parse(event.body || "{}"); } catch { return json(400, { error: "Bad request" }); }

@@ -1,5 +1,5 @@
 const { createClient } = require("@supabase/supabase-js");
-const { adminRole, getTokenFromEvent } = require("./shared/verify-admin-token");
+const { adminRole, hasArea, getTokenFromEvent } = require("./shared/verify-admin-token");
 
 // Staff see orders from the last 30 days plus anything still in progress, and only
 // what they need to pack, ship and collect COD. Not the full customer history or
@@ -20,7 +20,7 @@ function forStaff(orders) {
 exports.handler = async (event) => {
     const token = getTokenFromEvent(event);
     const role = adminRole(token);
-    if (!role) {
+    if (!role || !hasArea(token, "orders")) {
         return { statusCode: 401, body: "Unauthorized" };
     }
 

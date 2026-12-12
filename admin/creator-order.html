@@ -142,7 +142,7 @@
 
     async function loadPool() {
         const res = await fetch("/.netlify/functions/create-creator-order", {
-            method: "POST", headers: { "Content-Type": "application/json" },
+            method: "POST", headers: { "Content-Type": "application/json", "x-admin-token": adminToken() },
             body: JSON.stringify({ secret: secretKey, action: "event_pool" }),
         });
         const data = await res.json();
@@ -178,6 +178,18 @@
         document.getElementById("form-wrap").style.display = "block";
         addItemRow();
     });
+
+    // Signed in on another admin page (owner, staff or ops login)? Skip the key.
+    function adminToken() {
+        try { const t = sessionStorage.getItem("rc_admin_token") || ""; return t && Date.now() < parseInt(t.split(".")[0], 10) ? t : ""; } catch (e) { return ""; }
+    }
+    setTimeout(() => { // after the rest of this script has run
+        if (adminToken() && !/\.marketing\./.test(adminToken())) {
+            document.getElementById("gate").style.display = "none";
+            document.getElementById("form-wrap").style.display = "block";
+            addItemRow();
+        }
+    }, 0);
 
     async function addItemRow() {
         await stockReady;
@@ -277,7 +289,7 @@
         try {
             const res = await fetch("/.netlify/functions/create-creator-order", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: { "Content-Type": "application/json", "x-admin-token": adminToken() },
                 body: JSON.stringify(payload),
             });
             const result = await res.json();
