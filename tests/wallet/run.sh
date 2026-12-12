@@ -52,3 +52,4 @@ node tests/analytics/margins.test.js
 node tests/inventory/insights.test.js
 node tests/planning/planning.test.js
 node tests/event-ops/event-ops.test.js
+node tests/newsletter/newsletter.test.js
