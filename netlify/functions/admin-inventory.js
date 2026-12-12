@@ -1,6 +1,6 @@
 // netlify/functions/admin-inventory.js
 // Data for /admin/inventory: stock, units out and days of cover per SKU
-// (product × colour). One call per page load.
+// (product × colour). One call per page load. Money fields are owner only.
 
 const { createClient } = require("@supabase/supabase-js");
 const { adminRole, getTokenFromEvent } = require("./shared/verify-admin-token");
@@ -8,6 +8,18 @@ const { inventoryInsights } = require("./shared/inventory-insights");
 const { INCOMING } = require("./shared/incoming-stock");
 
 const json = (statusCode, body) => ({ statusCode, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify(body) });
+
+// Staff see units only: no retail value, cost, stock value or unit prices.
+const MONEY_KEYS = new Set(["retail_value", "incoming_retail_value", "incoming_value", "stock_value", "value", "unit_cost", "unit_price"]);
+function stripMoney(x) {
+    if (Array.isArray(x)) return x.map(stripMoney);
+    if (x && typeof x === "object") {
+        const o = {};
+        for (const [k, v] of Object.entries(x)) if (!MONEY_KEYS.has(k)) o[k] = stripMoney(v);
+        return o;
+    }
+    return x;
+}
 
 exports.handler = async (event) => {
     const role = adminRole(getTokenFromEvent(event));
@@ -29,9 +41,11 @@ exports.handler = async (event) => {
         if (ord.error) throw ord.error;
         const out = inventoryInsights(inv.data, ord.data, costs.data || [], { days, velocityDays, incoming: INCOMING });
         out.role = role;
-        return json(200, out);
+        return json(200, role === "owner" ? out : stripMoney(out));
     } catch (err) {
         console.error("admin-inventory:", err);
         return json(500, { error: err.message });
     }
 };
+
+module.exports._test = { stripMoney };
