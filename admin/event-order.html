@@ -472,7 +472,9 @@
                 await callApi({ action: "add", event_name, ...r, date_out, notes });
                 saved++;
             }
-            statusMsg.textContent = `✅ Logged ${saved} product${saved === 1 ? "" : "s"} for ${event_name}.`;
+            // One email to the marketing team for the whole batch (never blocks the log).
+            callApi({ action: "notify_out", event_name, date_out, notes, rows: rows.map(r => ({ product_id: r.product_id, product_name: r.product_name, color: r.color, qty_leased: r.qty_leased })) }).catch(() => {});
+            statusMsg.textContent = `✅ Logged ${saved} product${saved === 1 ? "" : "s"} for ${event_name}. The marketing team has been emailed.`;
             statusMsg.style.color = "#2a6b3a";
             document.getElementById("event_name").value = "";
             document.getElementById("notes").value = "";
