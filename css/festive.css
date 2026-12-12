@@ -23,7 +23,12 @@ html.festive-newyear { --fest-bg: #171717; --fest-ink: #f3ead9; --fest-accent: #
 #rc-fest-bar .rc-fest-x:hover { opacity: 1; }
 html.has-fest-bar body { margin-top: var(--fest-bar-h) !important; }
 html.has-fest-bar .navbar { top: var(--fest-bar-h) !important; }
-html.has-fest-bar body.tr-product-page .product__media { top: calc(84px + var(--fest-bar-h)) !important; }
+/* Desktop only: the photo column is sticky there, so it must clear the festive bar.
+   On phones the photo isn't sticky (position: relative), and a top offset would push
+   the photo and thumbnails down over the product name and price. */
+@media (min-width: 769px) {
+    html.has-fest-bar body.tr-product-page .product__media { top: calc(84px + var(--fest-bar-h)) !important; }
+}
 @media (max-width: 900px) {
     html.has-fest-bar .nav-links { top: calc(88px + var(--fest-bar-h)) !important; height: calc(100vh - 88px - var(--fest-bar-h)) !important; }
 }
