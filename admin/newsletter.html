@@ -133,20 +133,20 @@
             <div class="sidebar-section">
                 <div class="sidebar-label">Templates</div>
                 <button class="tpl-btn active" onclick="loadTemplate('launch')" id="t-launch">
-                    Launch announcement
-                    <div class="tpl-desc">Both products, early bird</div>
+                    The Christmas Edit
+                    <div class="tpl-desc">Gifts for her ritual (till 25 Dec)</div>
                 </button>
                 <button class="tpl-btn" onclick="loadTemplate('restock')" id="t-restock">
                     Restock alert
-                    <div class="tpl-desc">Dumbbells back in stock</div>
+                    <div class="tpl-desc">A colour is back in stock</div>
                 </button>
                 <button class="tpl-btn" onclick="loadTemplate('newproduct')" id="t-newproduct">
                     New product drop
                     <div class="tpl-desc">Introduce something new</div>
                 </button>
                 <button class="tpl-btn" onclick="loadTemplate('earlybird')" id="t-earlybird">
-                    Early bird reminder
-                    <div class="tpl-desc">Urgency — spots filling up</div>
+                    New year, new ritual
+                    <div class="tpl-desc">26 Dec – 10 Jan</div>
                 </button>
                 <button class="tpl-btn" onclick="loadTemplate('custom')" id="t-custom">
                     Custom
@@ -182,8 +182,8 @@
             <div class="field-label">Products to feature</div>
             <div class="product-toggles">
                 <label class="toggle-label"><input type="checkbox" id="p-dumbbells" checked onchange="updatePreview()"> Capsule Dumbbells</label>
-                <label class="toggle-label"><input type="checkbox" id="p-yogabelt" checked onchange="updatePreview()"> Yoga Belt</label>
-                <label class="toggle-label"><input type="checkbox" id="p-bundle" checked onchange="updatePreview()"> Bundle tip</label>
+                <label class="toggle-label"><input type="checkbox" id="p-yogabelt" checked onchange="updatePreview()"> The Ritual Belt</label>
+                <label class="toggle-label"><input type="checkbox" id="p-bundle" checked onchange="updatePreview()"> Free shipping note</label>
             </div>
 
             <div class="row2">
@@ -233,27 +233,27 @@
 
                     <div id="prev-dumbbells" class="e-section">
                         <div class="e-eyebrow">Signature product</div>
-                        <div class="e-product-name">Capsule Silicone Dumbbells</div>
-                        <div class="e-product-desc">Cast-iron core, skin-safe silicone, ergonomic 35mm grip. Vanilla Cream, Strawberry Milk, Oat Latte and Onyx Black.</div>
-                        <div class="e-price-row"><span>1kg</span><span class="e-old">₹1,999</span><span class="e-new">₹1,499</span><span class="e-tag">early bird · first 100</span></div>
-                        <div class="e-price-row"><span>2kg</span><span class="e-old">₹2,499</span><span class="e-new">₹1,999</span><span class="e-tag">early bird · first 100</span></div>
+                        <div class="e-product-name">Capsule Dumbbells</div>
+                        <div class="e-product-desc">Soft-touch silicone, an easy ~35 mm grip. Vanilla Cream, Strawberry Milk, Oat Latte and Onyx Black.</div>
+                        <div class="e-price-row"><span>1 kg pair</span><span class="e-new">₹2,499</span></div>
+                        <div class="e-price-row"><span>2 kg pair</span><span class="e-new">₹2,999</span></div>
                         <a class="e-cta" href="https://theritualco.in/products/capsule-dumbbell">Shop Capsule Dumbbells</a>
                     </div>
 
                     <div id="prev-yogabelt" class="e-section">
-                        <div class="e-eyebrow">Also new</div>
-                        <div class="e-product-name">Yoga Belt</div>
-                        <div class="e-product-desc">100% organic cotton, 96" long, adjustable metal D-ring buckle. In Ivory.</div>
-                        <div class="e-price-row"><span class="e-old">₹499</span><span class="e-new">₹499</span></div>
-                        <a class="e-cta" href="https://theritualco.in/products/yoga-belt">Shop Yoga Belt</a>
+                        <div class="e-eyebrow">For your stretch</div>
+                        <div class="e-product-name">The Ritual Belt</div>
+                        <div class="e-product-desc">Organic cotton, 96" long, adjustable metal buckle. Vanilla Cream, Onyx Black and Oat Latte.</div>
+                        <div class="e-price-row"><span class="e-new">₹499</span></div>
+                        <a class="e-cta" href="https://theritualco.in/products/the-ritual-belt">Shop The Ritual Belt</a>
                     </div>
 
                     <div id="prev-bundle" class="e-bundle">
-                        <div class="e-bundle-title">Order both, get free shipping.</div>
-                        <div class="e-bundle-text">1kg dumbbells (₹2,499) + Yoga Belt (₹499) = ₹2,998 with free pan-India delivery.</div>
+                        <div class="e-bundle-title">Free shipping on every order across India.</div>
+                        <div class="e-bundle-text">Cash on delivery available. Kits save more than buying pieces separately.</div>
                     </div>
 
-                    <div class="e-closing">Thank you for believing in this before it existed. Can't wait for you to have these.</div>
+                    
                     <div class="e-sig">— Gitika & the Ritual Co. team</div>
                 </div>
                 <div class="e-footer">
@@ -269,36 +269,36 @@
 
     const TEMPLATES = {
         launch: {
-            subject:"We launched — you're first in line ✦",
-            preheader:"You signed up early. Now it's your turn.",
-            headline:"The wait is over.",
-            body:"You signed up early — so you hear it first. The Ritual Co. is officially live, and both products are ready to order today.\n\nEarly bird pricing is available for the first 100 customers only. Once those spots are gone, prices go back to regular.",
-            cta:"Shop now", url:"https://theritualco.in/products/products",
-            dumbbells:true, yogabelt:true, bundle:true
+            subject:"The Christmas Edit ✦ gifts for her ritual",
+            preheader:"Pretty enough to wrap. Made to be used every day.",
+            headline:"Finally found her gift",
+            body:"This year, give the ritual. Our capsule dumbbells, mats and Pilates kits arrive ready to gift, in Vanilla Cream, Strawberry Milk, Oat Latte and Onyx Black.\n\nAdd a gift message at checkout and we'll make sure it feels like a present the moment it's opened.",
+            cta:"Shop the Christmas Edit", url:"https://theritualco.in/",
+            dumbbells:true, yogabelt:false, bundle:true
         },
         restock: {
-            subject:"Back in stock — grab yours before it's gone again",
-            preheader:"You asked. We restocked.",
-            headline:"They're back.",
-            body:"We sold out fast. Your waitlist spot held your place — the Capsule Dumbbells are available again right now.\n\nNo guarantees on how long stock will last this time.",
-            cta:"Shop now", url:"https://theritualco.in/products/capsule-dumbbell",
+            subject:"It's back ✦ The Ritual Co.",
+            preheader:"The colour you were waiting for is in stock.",
+            headline:"It's back",
+            body:"The pieces you asked about are back in stock and ready to ship.\n\nThey sold out quickly last time, so if it's on your list, now is a good moment.",
+            cta:"Shop now", url:"https://theritualco.in/products/products",
             dumbbells:true, yogabelt:false, bundle:false
         },
         newproduct: {
-            subject:"Something new just dropped ✦ The Ritual Co.",
+            subject:"Something new ✦ The Ritual Co.",
             preheader:"Made for the way you move.",
-            headline:"Meet the Yoga Belt.",
-            body:"We've added something new to The Ritual Co. — and as a waitlist member, you get first look.\n\nThe Yoga Belt is 100% organic cotton, 96 inches long, and designed to help you move deeper without forcing it.",
-            cta:"Shop Yoga Belt", url:"https://theritualco.in/products/yoga-belt",
-            dumbbells:false, yogabelt:true, bundle:false
+            headline:"Meet something new",
+            body:"We've added something new to The Ritual Co., and you're among the first to see it.\n\nTell us what you think. Just reply to this email.",
+            cta:"Take a look", url:"https://theritualco.in/products/products",
+            dumbbells:false, yogabelt:false, bundle:false
         },
         earlybird: {
-            subject:"Early bird pricing ends at 100 orders — don't miss it",
-            preheader:"Spots are filling up.",
-            headline:"The first 100 are almost gone.",
-            body:"We're getting close to 100 early bird orders. Once we hit that number, prices go back to regular — ₹1,999 for the 1kg set and ₹2,499 for 2kg.\n\nIf you've been thinking about it, now is the time.",
-            cta:"Lock in early bird pricing", url:"https://theritualco.in/products/capsule-dumbbell",
-            dumbbells:true, yogabelt:false, bundle:true
+            subject:"New year, new ritual ✦",
+            preheader:"Start 2027 with a ritual you love coming back to.",
+            headline:"New year. Same you, new ritual",
+            body:"No resolutions you'll drop by February. Just a few minutes on the mat, most mornings, with pieces you actually want to reach for.\n\nStart small: a mat, a pair of capsule dumbbells, a ring. Build from there.",
+            cta:"Start your 2027 ritual", url:"https://theritualco.in/products/bundles",
+            dumbbells:true, yogabelt:true, bundle:true
         },
         custom: {
             subject:"", preheader:"", headline:"", body:"", cta:"", url:"",
@@ -410,7 +410,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'x-newsletter-secret': SESSION_TOKEN
+                    'x-admin-token': SESSION_TOKEN
                 },
                 body: JSON.stringify({
                     subject, preheader, headline, body,
