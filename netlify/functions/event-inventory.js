@@ -5,6 +5,8 @@
 //   POST { action:"return", id, qty_returned, qty_damaged, qty_missing, date_returned, return_note }
 //   POST { action:"return_batch", items:[{id, qty_returned, qty_damaged, qty_missing}], date_returned, return_note }
 //        -> log returns for several products (e.g. a whole event) in one go
+//   POST { action:"notify_out", event_name, date_out, notes, rows:[{product_id, product_name, color, qty_leased}] }
+//        -> one email to the marketing team (CC owner) after a batch of "add"s
 //   POST { action:"pool_move", product_id, product_name, color, qty, note }
 //        -> add (+qty) or take out (-qty) opened stock from the event pool
 // "add" draws from the event pool and is refused if the pool doesn't have enough.
@@ -13,6 +15,14 @@
 const { createClient } = require("@supabase/supabase-js");
 const { verifyAdminToken, getTokenFromEvent } = require("./shared/verify-admin-token");
 const { poolAvailable: poolAvailableFor } = require("./shared/event-pool");
+const { stockOutEmail, stockBackEmail } = require("./shared/event-ops");
+const { sendTeamEmail } = require("./shared/team-email");
+
+// Team emails never block the stock change itself.
+async function notifyTeam(build) {
+    try { const m = build(); await sendTeamEmail(m.subject, m.html); }
+    catch (e) { console.error("[EVENT_STOCK_EMAIL]", e.message); }
+}
 
 const supabase = createClient(
     process.env.SUPABASE_URL,
@@ -39,6 +49,12 @@ exports.handler = async (event) => {
             if (body.action === "return") return await markReturn(body);
             if (body.action === "return_batch") return await markReturnBatch(body);
             if (body.action === "pool_move") return await poolMove(body);
+            if (body.action === "notify_out") {
+                const rows = Array.isArray(body.rows) ? body.rows.filter(r => Number(r.qty_leased) > 0) : [];
+                if (!body.event_name || !rows.length) return { statusCode: 400, body: JSON.stringify({ error: "event_name and rows required" }) };
+                await notifyTeam(() => stockOutEmail(body.event_name, rows, body));
+                return { statusCode: 200, body: JSON.stringify({ ok: true }) };
+            }
         }
 
         return { statusCode: 400, body: JSON.stringify({ error: "Unknown or missing action" }) };
@@ -115,6 +131,7 @@ async function markReturn(body) {
     }
     const r = await applyReturn(body, body.date_returned, body.return_note);
     if (r.error) return { statusCode: r.status || 500, body: JSON.stringify({ error: r.error }) };
+    await notifyTeam(() => stockBackEmail([r.item], body));
     return { statusCode: 200, body: JSON.stringify({ item: r.item }) };
 }
 
@@ -129,6 +146,7 @@ async function markReturnBatch(body) {
         }
         saved.push(r.item);
     }
+    await notifyTeam(() => stockBackEmail(saved, body));
     return { statusCode: 200, body: JSON.stringify({ items: saved }) };
 }
 

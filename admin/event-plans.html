@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Event plans — The Ritual Co. (Admin)</title>
+    <meta name="robots" content="noindex, nofollow"/>
+    <link rel="stylesheet" href="/css/admin-shell.css"/>
+    <style>
+        .plan{border:1px solid #ebe5de;border-radius:12px;padding:14px 16px;margin-bottom:12px;background:#fff;}
+        .plan.past{opacity:.7;}
+        .plan-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;}
+        .plan-head h3{margin:0;font-size:17px;font-weight:500;}
+        .plan-meta{font-size:13px;color:var(--muted,#8a7f76);margin-top:3px;}
+        .tasks{margin-top:10px;border-top:1px solid #f1ece6;}
+        .task{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #f6f2ed;font-size:14px;}
+        .task.done .tt{text-decoration:line-through;color:#a59a90;}
+        .task input[type=checkbox]{width:17px;height:17px;cursor:pointer;}
+        .tt small{color:#9a8f86;}
+        .due{font-size:12px;white-space:nowrap;}
+        .due.late{color:#a04040;font-weight:600;}
+        .x{background:none;border:none;color:#c0b6ad;cursor:pointer;font-size:15px;}
+        .x:hover{color:#a04040;}
+        .addtask{display:grid;grid-template-columns:1fr 110px 110px 130px auto;gap:6px;margin-top:8px;}
+        .stockline{font-size:13px;color:#6f655d;margin-top:8px;}
+        .prog{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:#f1ece6;color:#6f655d;}
+        @media (max-width:700px){.addtask{grid-template-columns:1fr 1fr;}}
+    </style>
+</head>
+<body>
+<div id="app">
+    <div class="main">
+        <div class="controls"><h1>Event plans</h1><button class="btn dark" id="new-btn">+ New event</button></div>
+        <p class="sub" id="lead"></p>
+        <div class="tiles" id="tiles"></div>
+        <div class="card"><h2>Coming up</h2><div id="upcoming"></div></div>
+        <div class="card"><h2>Past &amp; cancelled</h2><div id="past"></div></div>
+    </div>
+</div>
+
+<script src="/javascript/admin-shell.js"></script>
+<script>
+    const { esc, nice, when } = RC;
+    const KIND = { pack: "📦", content: "📸", logistics: "🚚", other: "✦" };
+    const COL = (c) => (RC.COLOUR[c] && RC.COLOUR[c].name) || c;
+    let D = null;
+
+    async function load() {
+        try { D = await RC.api("admin-event-plans"); render(); }
+        catch (e) { document.getElementById("upcoming").innerHTML = `<p class="err">Couldn't load: ${esc(e.message)}</p>`; }
+    }
+    const dayOf = (iso) => iso ? new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : null;
+    const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+
+    function render() {
+        const today = RC.today();
+        document.getElementById("lead").innerHTML = `Updates go to <b>${esc(D.team_email)}</b> (copy to you): stock out/back instantly, a brief the day before each event, tasks due at 9 am, and a digest every Monday.`;
+        const upcoming = D.plans.filter(p => p.status === "planned" && (!p.starts_at || dayOf(p.starts_at) >= today)).sort((a, b) => String(a.starts_at || "9").localeCompare(String(b.starts_at || "9")));
+        const past = D.plans.filter(p => !upcoming.includes(p));
+        const open = D.deliverables.filter(d => d.status === "open");
+        const late = open.filter(d => d.due_date && d.due_date < today);
+        const outEvents = new Set(D.stock.map(s => s.event_name));
+        document.getElementById("tiles").innerHTML = [
+            ["", "Coming up", upcoming.length, "planned events"],
+            [late.length ? "bad" : "", "Late tasks", late.length, late.length ? "past their due date" : "nothing late"],
+            ["", "Open tasks", open.length, "across all events"],
+            [outEvents.size ? "warn" : "", "Stock out", outEvents.size, outEvents.size ? "events still holding stock" : "everything is back"],
+        ].map(([c, k, v, d]) => `<div class="tile ${c}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
+        document.getElementById("upcoming").innerHTML = upcoming.length ? upcoming.map(p => planCard(p, today)).join("") : `<p class="muted">No events planned. Add one with “+ New event”.</p>`;
+        document.getElementById("past").innerHTML = past.length ? past.map(p => planCard(p, today, true)).join("") : `<p class="muted">Nothing yet.</p>`;
+        wire();
+    }
+
+    function planCard(p, today, isPast) {
+        const tasks = D.deliverables.filter(d => d.plan_id === p.id);
+        const done = tasks.filter(t => t.status === "done").length;
+        const stock = D.stock.filter(s => same(s.event_name, p.name));
+        const linked = p.linked_event_id && D.events.find(e => e.id === p.linked_event_id);
+        const meta = [p.starts_at ? when(p.starts_at) : "date not set", p.venue, p.contact_name && `${p.contact_name}${p.contact_phone ? " · " + p.contact_phone : ""}`, linked && `${D.bookings[linked.id] || 0} booked`].filter(Boolean).map(esc).join(" · ");
+        const status = p.status !== "planned" ? ` <span class="chip">${esc(p.status)}</span>` : "";
+        return `<div class="plan ${isPast ? "past" : ""}" data-plan="${p.id}">
+            <div class="plan-head"><div><h3>${esc(p.name)}${status}</h3><div class="plan-meta">${meta}</div></div>
+                <div class="row" style="gap:6px"><span class="prog">${done}/${tasks.length} done</span>
+                <button class="btn" data-a="edit">Edit</button><button class="btn" data-a="brief" title="Email the brief to the team now">Send brief</button></div></div>
+            ${stock.length ? `<div class="stockline">📦 Out now: ${stock.map(s => `${esc(s.product_name)} · ${esc(COL(s.color))} ×${Math.max(0, s.qty_leased - (s.qty_returned || 0) - (s.qty_damaged || 0) - (s.qty_missing || 0))}`).join(", ")}</div>` : (isPast ? "" : `<div class="stockline muted">No stock logged out for “${esc(p.name)}” yet. Use the same name in <a href="/admin/event-order">Event stock</a>.</div>`)}
+            <div class="tasks">${tasks.map(t => taskRow(t, today)).join("")}</div>
+            ${isPast ? "" : `<div class="addtask"><input class="in" placeholder="Add a task, e.g. Bring 2 extra mats" data-f="title"/>
+                <select class="in" data-f="kind"><option value="pack">📦 Pack</option><option value="content">📸 Content</option><option value="logistics">🚚 Logistics</option><option value="other" selected>✦ Other</option></select>
+                <input class="in" placeholder="Who" data-f="owner" value="Marketing"/><input class="in" type="date" data-f="due_date"/>
+                <button class="btn" data-a="add">Add</button></div>`}
+        </div>`;
+    }
+    function taskRow(t, today) {
+        const late = t.status === "open" && t.due_date && t.due_date < today;
+        return `<div class="task ${t.status === "done" ? "done" : ""}" data-task="${t.id}">
+            <input type="checkbox" ${t.status === "done" ? "checked" : ""} data-a="toggle"/>
+            <div class="tt">${KIND[t.kind] || ""} ${esc(t.title)} ${t.owner ? `<small>· ${esc(t.owner)}</small>` : ""}</div>
+            <div class="row" style="gap:6px"><span class="due ${late ? "late" : ""}">${t.due_date ? (late ? "late · " : "") + nice(t.due_date) : ""}</span><button class="x" data-a="del" title="Remove">✕</button></div>
+        </div>`;
+    }
+
+    function wire() {
+        document.querySelectorAll("[data-plan]").forEach(card => {
+            const id = card.dataset.plan, plan = D.plans.find(p => p.id === id);
+            card.querySelectorAll("[data-a]").forEach(el => {
+                const a = el.dataset.a, taskEl = el.closest("[data-task]");
+                if (a === "toggle") el.onchange = () => RC.api("admin-event-plans", { body: { action: "update_task", id: taskEl.dataset.task, status: el.checked ? "done" : "open" } }).then(load).catch(e => RC.toast(e.message));
+                if (a === "del") el.onclick = () => { if (confirm("Remove this task?")) RC.api("admin-event-plans", { body: { action: "delete_task", id: taskEl.dataset.task } }).then(load).catch(e => RC.toast(e.message)); };
+                if (a === "edit") el.onclick = () => planForm(plan);
+                if (a === "brief") el.onclick = async () => {
+                    if (!confirm(`Email the brief for “${plan.name}” to ${D.team_email} now?`)) return;
+                    try { await RC.api("admin-event-plans", { body: { action: "send_brief", id } }); RC.toast("Brief sent ✓"); } catch (e) { RC.toast(e.message); }
+                };
+                if (a === "add") el.onclick = async () => {
+                    const f = (n) => card.querySelector(`[data-f="${n}"]`).value;
+                    if (!f("title").trim()) return;
+                    try { await RC.api("admin-event-plans", { body: { action: "add_task", plan_id: id, title: f("title"), kind: f("kind"), owner: f("owner"), due_date: f("due_date") || null } }); load(); } catch (e) { RC.toast(e.message); }
+                };
+            });
+        });
+    }
+
+    function toLocalInput(iso) {
+        if (!iso) return "";
+        const d = new Date(iso), ist = new Date(d.getTime() + 330 * 60000);
+        return ist.toISOString().slice(0, 16);
+    }
+    function planForm(p) {
+        p = p || {};
+        const evOpts = D.events.map(e => `<option value="${e.id}" ${p.linked_event_id === e.id ? "selected" : ""}>${esc(e.title)} · ${esc(when(e.starts_at))}</option>`).join("");
+        RC.drawer(`<div class="dr"><div class="dr-head"><div><h3>${p.id ? "Edit event" : "New event"}</h3><p>${p.id ? "" : "A starter checklist is added for you. Edit it after saving."}</p></div><button class="dr-x" onclick="RC.closeDrawer()">✕</button></div>
+            <div class="field" style="margin-bottom:10px"><label>Event name (use the same name in Event stock)</label><input class="in" id="f-name" value="${esc(p.name || "")}" placeholder="e.g. Table by Tatva, MG Road"/></div>
+            <div class="field" style="margin-bottom:10px"><label>Date &amp; time</label><input class="in" type="datetime-local" id="f-when" value="${toLocalInput(p.starts_at)}"/></div>
+            <div class="field" style="margin-bottom:10px"><label>Venue</label><input class="in" id="f-venue" value="${esc(p.venue || "")}"/></div>
+            <div class="field" style="margin-bottom:10px"><label>Address / map link</label><input class="in" id="f-addr" value="${esc(p.address || "")}"/></div>
+            <div class="row" style="gap:8px;margin-bottom:10px"><div class="field" style="flex:1"><label>Host contact</label><input class="in" id="f-cname" value="${esc(p.contact_name || "")}"/></div><div class="field" style="flex:1"><label>Phone</label><input class="in" id="f-cphone" value="${esc(p.contact_phone || "")}"/></div></div>
+            ${evOpts ? `<div class="field" style="margin-bottom:10px"><label>Linked booking page (optional)</label><select class="in" id="f-link"><option value="">None</option>${evOpts}</select></div>` : ""}
+            <div class="field" style="margin-bottom:10px"><label>Notes for the team (what's agreed, setup, dress code…)</label><textarea class="in" id="f-notes" style="min-height:90px">${esc(p.notes || "")}</textarea></div>
+            ${p.id ? `<div class="field" style="margin-bottom:10px"><label>Status</label><select class="in" id="f-status">${["planned", "done", "cancelled"].map(s => `<option ${p.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>` : ""}
+            <button class="btn dark" id="f-save">Save</button></div>`);
+        document.getElementById("f-save").onclick = async () => {
+            const v = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
+            const whenVal = v("f-when");
+            try {
+                await RC.api("admin-event-plans", { body: { action: "save_plan", id: p.id, name: v("f-name"), starts_at: whenVal ? new Date(whenVal + ":00+05:30").toISOString() : null,
+                    venue: v("f-venue"), address: v("f-addr"), contact_name: v("f-cname"), contact_phone: v("f-cphone"), notes: v("f-notes"),
+                    linked_event_id: v("f-link") || null, status: v("f-status") || "planned" } });
+                RC.closeDrawer(); RC.toast("Saved"); load();
+            } catch (e) { RC.toast(e.message); }
+        };
+    }
+    document.getElementById("new-btn").onclick = () => planForm(null);
+    RC.boot({ title: "Event plans", onReady: load });
+</script>
+<script src="/javascript/admin-nav.js" defer></script>
+</body>
+</html>

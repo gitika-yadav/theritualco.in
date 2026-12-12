@@ -45,3 +45,7 @@
  from = "/*.html"
  to   = "/:splat"
  status = 301
+# Daily event emails to the marketing team: day-before briefs, tasks due,
+# and the Monday digest. 03:30 UTC = 9:00 am IST.
+[functions."event-ops"]
+ schedule = "30 3 * * *"
