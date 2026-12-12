@@ -546,7 +546,7 @@
                     : status === "rto"
                     ? `<button class="btn-sm" onclick="event.stopPropagation();setStatus('${o.id}', 'returned')">Received back</button>`
                     : status === "pending"
-                        ? `<button class="btn-sm owner-only" style="color:#c0392b;border-color:#f5c6c6;" onclick="deleteSingle('${o.id}', event)">Delete</button>`
+                        ? `${o.payment_method === "online" ? `<button class="btn-sm btn-ship" onclick="checkPayment('${o.id}', event, this)" title="Ask Razorpay if this order was paid">Check payment</button> ` : ""}<button class="btn-sm owner-only" style="color:#c0392b;border-color:#f5c6c6;" onclick="deleteSingle('${o.id}', event)">Delete</button>`
                         : "";
             const name = o.guest_name || o.customer_name || "—";
             const email = o.guest_email || o.customer_email || "";
@@ -1177,9 +1177,35 @@
         }
     }
 
+    async function checkPayment(id, e, btn) {
+        e && e.stopPropagation();
+        const label = btn.textContent;
+        btn.disabled = true; btn.textContent = "Checking…";
+        try {
+            const res = await fetch("/.netlify/functions/admin-check-payment", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-admin-token": SESSION_TOKEN },
+                body: JSON.stringify({ order_id: id }),
+            });
+            const out = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(out.error || res.statusText);
+            const msg = {
+                paid: "Paid on Razorpay — order confirmed, stock updated and emails sent.",
+                unpaid: "Razorpay has no successful payment for this order yet.",
+                amount_mismatch: "Razorpay payment amount doesn't match the order — check it in the Razorpay dashboard.",
+            }[out.result] || ("Result: " + out.result);
+            alert(msg);
+            if (out.result === "paid" || String(out.result).startsWith("already_")) loadOrders();
+        } catch (err) {
+            alert("Error: " + err.message);
+        } finally {
+            btn.disabled = false; btn.textContent = label;
+        }
+    }
+
     async function deleteSingle(id, e) {
         e && e.stopPropagation();
-        if (!confirm("Delete this pending order?")) return;
+        if (!confirm("Delete this pending order? If the customer may have paid, use Check payment first.")) return;
         try {
             const res = await fetch("/.netlify/functions/admin-delete-orders", {
                 method: "POST",
