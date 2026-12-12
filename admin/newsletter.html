@@ -306,15 +306,25 @@
         }
     };
 
-    function unlock() {
+    // Owner or staff password, checked by admin-auth (same login as the other admin pages).
+    let SESSION_TOKEN = sessionStorage.getItem('rc_admin_token') || '';
+    function openApp() {
+        document.getElementById('lock-screen').style.display = 'none';
+        document.getElementById('app').style.display = 'block';
+        loadTemplate('launch');
+        loadSubCount();
+    }
+    async function unlock() {
         const pass = document.getElementById('lock-pass').value;
-        if (false) { // removed - handled server side
-            document.getElementById('lock-screen').style.display = 'none';
-            document.getElementById('app').style.display = 'block';
-            sessionStorage.setItem('rc_admin', '1');
-            loadTemplate('launch');
-            loadSubCount();
-        } else {
+        if (!pass) return;
+        try {
+            const res = await fetch('/.netlify/functions/admin-auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pass }) });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.token) throw new Error('bad');
+            SESSION_TOKEN = data.token;
+            sessionStorage.setItem('rc_admin_token', data.token);
+            openApp();
+        } catch {
             document.getElementById('lock-error').style.display = 'block';
             document.getElementById('lock-pass').value = '';
             document.getElementById('lock-pass').focus();
@@ -322,18 +332,13 @@
     }
 
     function logout() {
-        sessionStorage.removeItem('rc_admin');
+        sessionStorage.removeItem('rc_admin_token'); SESSION_TOKEN = '';
         document.getElementById('lock-screen').style.display = 'flex';
         document.getElementById('app').style.display = 'none';
     }
 
     // Auto-unlock if already authenticated this session
-    if (sessionStorage.getItem('rc_admin')) {
-        document.getElementById('lock-screen').style.display = 'none';
-        document.getElementById('app').style.display = 'block';
-        loadTemplate('launch');
-        loadSubCount();
-    }
+    if (SESSION_TOKEN && Date.now() < parseInt(SESSION_TOKEN.split('.')[0], 10)) openApp();
 
     document.getElementById('lock-pass').addEventListener('keydown', e => {
         if (e.key === 'Enter') unlock();
