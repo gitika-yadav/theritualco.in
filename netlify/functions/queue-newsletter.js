@@ -3,10 +3,9 @@
 //   POST { subject, preheader, headline, body, cta_text, cta_url,
 //          show_dumbbells, show_yogabelt, show_bundle, custom_emails: ["Name <email>" | "email"] }
 // - custom_emails given → sends only to those (owner or staff; use it for tests)
-// - no custom_emails     → sends to everyone on the Waitlist sheet (owner login only)
+// - no custom_emails     → sends to everyone on the waitlist (Supabase, owner login only)
 // Sends through Resend's batch API (100 per call) so a full list finishes in seconds.
 
-const { google } = require("googleapis");
 const { adminRole, hasArea, getTokenFromEvent } = require("./shared/verify-admin-token");
 const { logActivity } = require("./shared/admin-users");
 
@@ -75,11 +74,10 @@ function buildEmail(p, firstName) {
 }
 
 async function loadWaitlist() {
-    const credentials = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT || "{}");
-    const auth = new google.auth.JWT(credentials.client_email, null, credentials.private_key, ["https://www.googleapis.com/auth/spreadsheets.readonly"]);
-    const sheets = google.sheets({ version: "v4", auth });
-    const res = await sheets.spreadsheets.values.get({ spreadsheetId: process.env.SHEET_ID, range: "Waitlist!A:B" });
-    return parseRecipients((res.data.values || []).map(([name, email]) => (name ? `${name} <${email}>` : email)));
+    const { createClient } = require("@supabase/supabase-js");
+    const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+    const people = await require("./shared/waitlist").subscribers(sb);
+    return parseRecipients(people.map(({ name, email }) => (name ? `${name} <${email}>` : email)));
 }
 
 async function sendBatch(messages) {

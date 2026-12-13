@@ -1,19 +1,11 @@
-const { google } = require("googleapis");
+// Public: how many people are on the waitlist (distinct, still subscribed). Supabase `waitlist`.
+const { createClient } = require("@supabase/supabase-js");
+const { countPeople } = require("./shared/waitlist");
 
 exports.handler = async () => {
     try {
-        const credentials = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT || "{}");
-        const auth = new google.auth.JWT(
-            credentials.client_email, null, credentials.private_key,
-            ["https://www.googleapis.com/auth/spreadsheets"]
-        );
-        const sheets = google.sheets({ version: "v4", auth });
-        const res = await sheets.spreadsheets.values.get({
-            spreadsheetId: process.env.SHEET_ID,
-            range: "Waitlist!B:B",
-        });
-        const rows = (res.data.values || []).filter(r => r[0] && r[0].includes("@"));
-        return { statusCode: 200, body: JSON.stringify({ count: rows.length }) };
+        const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+        return { statusCode: 200, headers: { "Cache-Control": "public, max-age=300" }, body: JSON.stringify({ count: await countPeople(sb) }) };
     } catch (err) {
         return { statusCode: 500, body: JSON.stringify({ count: 0 }) };
     }
