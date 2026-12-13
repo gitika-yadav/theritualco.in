@@ -1,4 +1,7 @@
-const { google } = require("googleapis");
+// Waitlist signups (homepage + launch "notify me" forms). Stored in Supabase `waitlist`
+// (moved from the Google Sheet in Dec 2026; the function keeps its name because the forms call it).
+const { createClient } = require("@supabase/supabase-js");
+const { alreadyListed } = require("./shared/waitlist");
 
 // ─── Email helper ──────────────────────────────────────────────────────────
 async function sendEmail({ to, subject, html }) {
@@ -111,40 +114,15 @@ exports.handler = async function (event) {
   if (!PHONE_REGEX.test(cleanPhone))
     return { statusCode: 400, body: "Invalid phone number" };
 
-  // Google Sheets auth
-  let credentials;
-  try {
-    credentials = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT || "{}");
-  } catch {
-    return { statusCode: 500, body: "Server configuration error" };
-  }
-
-  const auth = new google.auth.JWT(
-      credentials.client_email,
-      null,
-      credentials.private_key,
-      ["https://www.googleapis.com/auth/spreadsheets"]
-  );
-  const sheets = google.sheets({ version: "v4", auth });
-  const spreadsheetId = process.env.SHEET_ID;
+  const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
 
   // Launch "notify me" signups (source "launch:<product>") are always recorded, even for people
   // already on the list, so each product's interest list is complete.
   const isLaunch = cleanSource.startsWith("launch:");
 
-  // Duplicate check
+  // Duplicate check (general list only)
   if (!isLaunch) try {
-    const existing = await sheets.spreadsheets.values.get({
-      spreadsheetId,
-      range: "Waitlist!B:C",
-    });
-    const rows = existing.data.values || [];
-    const isDuplicate = rows.some(
-        ([existingEmail, existingPhone]) =>
-            existingEmail?.toLowerCase() === cleanEmail ||
-            existingPhone?.replace(/\s/g, "") === cleanPhone
-    );
-    if (isDuplicate) {
+    if (await alreadyListed(sb, cleanEmail, cleanPhone)) {
       console.info(`[DUPLICATE] ${cleanEmail}`);
       return { statusCode: 200, body: JSON.stringify({ message: "Success" }) };
     }
@@ -152,19 +130,16 @@ exports.handler = async function (event) {
     console.error(`[DEDUP_ERROR] ${err.message}`);
   }
 
-  // Write to sheet
-  try {
-    await sheets.spreadsheets.values.append({
-      spreadsheetId,
-      range: "Waitlist!A1:G1",
-      valueInputOption: "USER_ENTERED",
-      requestBody: {
-        values: [[cleanName, cleanEmail, cleanPhone, cleanColor, new Date().toISOString(), ip, cleanSource]],
-      },
+  // Save
+  {
+    const { error } = await sb.from("waitlist").insert({
+      name: cleanName, email: cleanEmail, phone: cleanPhone, color: cleanColor || null,
+      source: cleanSource || null, ip,
     });
-  } catch (error) {
-    console.error(`[SHEET_WRITE_ERROR] ${error.message}`);
-    return { statusCode: 500, body: JSON.stringify({ error: "Failed to write to sheet" }) };
+    if (error) {
+      console.error(`[WAITLIST_WRITE_ERROR] ${error.message}`);
+      return { statusCode: 500, body: JSON.stringify({ error: "Failed to save signup" }) };
+    }
   }
 
   const signupTime = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });

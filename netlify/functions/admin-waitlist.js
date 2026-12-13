@@ -1,9 +1,10 @@
 // netlify/functions/admin-waitlist.js
 // /admin/waitlist: launch "notify me" demand by product, weight and colour.
-// Reads the Waitlist tab of the signup Google Sheet (columns: name, email, phone,
+// Reads the Supabase `waitlist` table (rows shaped like the old sheet: name, email, phone,
 // colour, time, ip, source). Launch rows have source "launch:<slug>[:<weight>]". Owner only.
 
-const { google } = require("googleapis");
+const { createClient } = require("@supabase/supabase-js");
+const { sheetRows } = require("./shared/waitlist");
 const { adminRole, getTokenFromEvent } = require("./shared/verify-admin-token");
 const { INCOMING } = require("./shared/incoming-stock");
 
@@ -63,11 +64,8 @@ function summarise(rows) {
 exports.handler = async (event) => {
     if (adminRole(getTokenFromEvent(event)) !== "owner") return json(401, { error: "Unauthorized" });
     try {
-        const creds = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT || "{}");
-        const auth = new google.auth.JWT(creds.client_email, null, creds.private_key, ["https://www.googleapis.com/auth/spreadsheets.readonly"]);
-        const sheets = google.sheets({ version: "v4", auth });
-        const res = await sheets.spreadsheets.values.get({ spreadsheetId: process.env.SHEET_ID, range: "Waitlist!A:G" });
-        const rows = (res.data.values || []).filter(r => r && r[1] && /@/.test(r[1]));
+        const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+        const rows = (await sheetRows(sb)).filter(r => r && r[1] && /@/.test(r[1]));
         return json(200, summarise(rows));
     } catch (err) {
         console.error("admin-waitlist:", err);

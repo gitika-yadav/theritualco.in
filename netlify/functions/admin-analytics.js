@@ -6,7 +6,7 @@
 //        env META_ADS_TOKEN (ads_read), META_AD_ACCOUNT_ID (digits, without "act_")
 //   3. Google Analytics 4 Data API (optional): visitor funnel + feature usage
 //        env GA4_PROPERTY_ID; uses GOOGLE_SERVICE_ACCOUNT (add its email as a Viewer in GA4)
-//   4. Google Sheet waitlist count (existing SHEET_ID, as before)
+//   4. Waitlist count (Supabase `waitlist`)
 //
 // POST (x-admin-token) { days: 7 | 14 | 30, end?: "YYYY-MM-DD" }  → this period + previous period
 
@@ -253,13 +253,7 @@ async function standing(sb) {
     ]);
     let waitlist = null;
     try {
-        if (process.env.GOOGLE_SERVICE_ACCOUNT && process.env.SHEET_ID) {
-            const { google } = require("googleapis");
-            const cred = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT);
-            const auth = new google.auth.JWT(cred.client_email, null, cred.private_key, ["https://www.googleapis.com/auth/spreadsheets"]);
-            const res = await google.sheets({ version: "v4", auth }).spreadsheets.values.get({ spreadsheetId: process.env.SHEET_ID, range: "Waitlist!B:B" });
-            waitlist = (res.data.values || []).filter(r => r[0] && r[0].includes("@")).length;
-        }
+        waitlist = await require("./shared/waitlist").countPeople(sb);
     } catch (e) { /* waitlist is optional */ }
     return {
         to_ship: (toShip || []).length,
