@@ -17,7 +17,7 @@
 const { createClient } = require("@supabase/supabase-js");
 const { verifyAdminToken, getTokenFromEvent, hasArea } = require("./shared/verify-admin-token");
 const { logActivity } = require("./shared/admin-users");
-const { PICKUP_LOCATION, PACKAGES, FALLBACK, WHAT } = require("./shared/shipping-config");
+const { PICKUP_LOCATION, PACKAGES, FALLBACK, WHAT, OWN_BOX } = require("./shared/shipping-config");
 
 const BASE = process.env.DELHIVERY_ENV === "staging"
     ? "https://staging-express.delhivery.com"
@@ -70,7 +70,7 @@ function orderLines(order) {
             // Lead with what the item is, so the hub X-ray matches the manifest.
             const name = WHAT[id] ? `${WHAT[id]} - ${brand}` : brand;
             for (let u = 0; u < qty; u++)
-                out.push({ idx: out.length, item, set: `${item}.${u}`, unit_no: u + 1, of: qty, piece: 0,
+                out.push({ idx: out.length, item, set: `${item}.${u}`, unit_no: u + 1, of: qty, piece: 0, own_box: OWN_BOX.has(id),
                            name: `${name}${i.color ? ` (${i.color})` : ""}`, qty: 1, unit: rupees(unit(pk.mrp)),
                            weight_g: pk.weight_g, l: pk.l, w: pk.w, h: pk.h, pieces: 1 });
             return;
@@ -85,7 +85,7 @@ function orderLines(order) {
         const kitName = `${brand}${i.color ? ` (${i.color})` : ""}`;
         for (let u = 0; u < qty; u++) parts.forEach((p, n) => {
             const pk = PACKAGES[p.id] || FALLBACK;
-            out.push({ idx: out.length, item, set: `${item}.${u}`, unit_no: u + 1, of: qty, piece: n,
+            out.push({ idx: out.length, item, set: `${item}.${u}`, unit_no: u + 1, of: qty, piece: n, own_box: OWN_BOX.has(p.id),
                        kit: { name: kitName, unit: rupees(unit(kitMrp)), size: parts.length, what: WHAT[p.id] || "" },
                        name: `${WHAT[p.id] || p.id}${p.color ? ` (${p.color})` : ""} - from ${brand}`, qty: 1, unit: shares[n],
                        weight_g: pk.weight_g * p.qty, l: pk.l, w: pk.w, h: pk.h * p.qty, pieces: p.qty });
