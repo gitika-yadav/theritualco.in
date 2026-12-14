@@ -40,7 +40,11 @@ const WHAT = {
     "capsule-dumbbell": "Dumbbells (fitness equipment)",
 };
 
+// Items packed in their own box, even inside a kit (a Complete Kit ships as
+// two boxes: the mat, and the rest of the kit). Two mats can share a box.
+const OWN_BOX = new Set(["yoga-mat-5mm"]);
+
 // Used for anything not listed above.
 const FALLBACK = { weight_g: 500, l: 25, w: 20, h: 10, mrp: 999 };
 
-module.exports = { PICKUP_LOCATION, PACKAGES, FALLBACK, WHAT };
+module.exports = { PICKUP_LOCATION, PACKAGES, FALLBACK, WHAT, OWN_BOX };

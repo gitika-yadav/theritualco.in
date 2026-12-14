@@ -310,6 +310,7 @@
                 <button type="button" data-v="kit" onclick="dlSetView('kit')">Kit / unit</button>
                 <button type="button" data-v="item" onclick="dlSetView('item')">Item</button>
                 <span id="dl-packby-hint" style="font-size:11px;color:#8a7f76;margin-left:8px;"></span>
+                <button type="button" id="dl-autopack" style="margin-left:auto;" onclick="dlAutoPack()">Auto-split boxes</button>
             </div>
             <table class="dl-items" id="dl-items"></table>
 
@@ -657,7 +658,8 @@
     function dlGroups() {
         const map = new Map();
         DL_LINES.forEach(x => {
-            const key = DL_VIEW === "kit" ? (x.set ?? "l" + x.idx) : `${x.item}:${x.piece ?? 0}`;
+            // In a kit, a mat is its own row (it always gets its own box).
+            const key = DL_VIEW === "kit" ? (x.set ?? "l" + x.idx) + (x.kit && x.own_box ? ":own" : "") : `${x.item}:${x.piece ?? 0}`;
             if (!map.has(key)) map.set(key, []);
             map.get(key).push(x.idx);
         });
@@ -665,12 +667,43 @@
             const ls = idxs.map(i => DL_LINES.find(x => x.idx === i));
             const x = ls[0], of = x.of || 1;
             let name;
-            if (DL_VIEW === "kit") name = (x.kit ? `${x.kit.name} — ${ls.length} piece${ls.length > 1 ? "s" : ""}` : x.name) + (of > 1 ? ` · ${x.unit_no} of ${of}` : "");
+            if (DL_VIEW === "kit") {
+                const split = x.kit && DL_LINES.some(y => y.set === x.set && y.own_box);
+                const part = !x.kit ? "" : !split ? `${ls.length} piece${ls.length > 1 ? "s" : ""}`
+                    : x.own_box ? x.name.split(" - from ")[0] : `rest of kit, ${ls.length} piece${ls.length > 1 ? "s" : ""}`;
+                name = (x.kit ? `${x.kit.name} — ${part}` : x.name) + (of > 1 ? ` · ${x.unit_no} of ${of}` : "");
+            }
             else name = x.name + (ls.length > 1 ? " ×" + ls.length : "");
             return { idxs, name, value: ls.reduce((n, y) => n + y.unit * (y.qty || 1), 0) };
         });
     }
     function dlSetView(v) { DL_VIEW = v; dlRenderItems(); }
+    // Default packing: each kit in its own box, its mat in a separate box,
+    // loose items with the first kit. Over Delhivery's 5 boxes, mats share a
+    // box first (two mats per box), then kits share.
+    function dlAutoPack() {
+        const v = DL_VIEW; DL_VIEW = "kit";
+        const groups = dlGroups(); DL_VIEW = v;
+        const own = (g) => g.idxs.every(i => DL_LINES[i] && DL_LINES[i].own_box);
+        const kitRest = groups.filter(g => !own(g) && DL_LINES[g.idxs[0]].kit);
+        const loose = groups.filter(g => !own(g) && !DL_LINES[g.idxs[0]].kit);
+        const mats = groups.filter(own);
+        let rest = kitRest.map(g => [...g.idxs]);
+        if (!rest.length && loose.length) rest = [[]];
+        loose.forEach(g => rest[0].push(...g.idxs));
+        let matBoxes = mats.map(g => [...g.idxs]);
+        const count = () => rest.length + matBoxes.length;
+        const matsIn = (b) => b.filter(i => DL_LINES[i].own_box).length;
+        while (count() > 5) {
+            const solo = matBoxes.filter(b => matsIn(b) < 2);
+            if (solo.length >= 2) { const [a, b] = solo; a.push(...b); matBoxes.splice(matBoxes.indexOf(b), 1); }
+            else if (rest.length >= 2) { rest[rest.length - 2].push(...rest.pop()); }
+            else { matBoxes[matBoxes.length - 2].push(...matBoxes.pop()); }
+        }
+        DL_BOXES = [...rest, ...matBoxes].filter(b => b.length).map(lines => ({ lines, ...dlSuggest({ lines }) }));
+        if (!DL_BOXES.length) DL_BOXES = [{ lines: DL_LINES.map(x => x.idx), ...dlSuggest({ lines: DL_LINES.map(x => x.idx) }) }];
+        dlRenderBoxes();
+    }
     function dlRenderItems() {
         const multi = DL_BOXES.length > 1;
         const hasCopies = DL_LINES.some(x => (x.of || 1) > 1 || x.kit);
@@ -787,7 +820,7 @@
             DL_VIEW = "kit";
             DL_BOXES = (shipment.boxes && shipment.boxes.length ? shipment.boxes : [{ weight_g: shipment.weight_g, l: shipment.l, w: shipment.w, h: shipment.h, lines: DL_LINES.map(x => x.idx) }])
                 .map(b => ({ ...b, lines: [...(b.lines || [])] }));
-            dlRenderBoxes();
+            if (DL_LINES.some(x => x.kit && x.own_box) && DL_LINES.some(x => x.kit && !x.own_box)) dlAutoPack(); else dlRenderBoxes();
             dlModeChange();
             const hints = [];
             if (order.status === "cod_unpaid") hints.push("COD order — Delhivery will collect ₹" + shipment.cod_amount + " on delivery.");

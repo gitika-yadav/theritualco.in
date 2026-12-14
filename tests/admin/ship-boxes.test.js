@@ -35,7 +35,7 @@ const html = fs.readFileSync(path.join(__dirname, "../../admin/orders.html"), "u
 const src = html.slice(html.indexOf("let DL_LINES = []"), html.indexOf("async function dlApi"));
 const el = () => ({ style: {}, innerHTML: "", textContent: "", querySelectorAll: () => [] });
 const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()) };
-const ui = new Function("document", src + "; return { set: (l, b) => { DL_LINES = l; DL_BOXES = b; }, get: () => DL_BOXES, dlGroups, dlSetView, dlMoveLines, dlAddBox };")(document);
+const ui = new Function("document", src + "; return { set: (l, b) => { DL_LINES = l; DL_BOXES = b; }, get: () => DL_BOXES, dlGroups, dlSetView, dlMoveLines, dlAddBox, dlAutoPack };")(document);
 ui.set(L, [{ lines: L.map(x => x.idx) }]);
 assert.strictEqual(ui.dlGroups().length, 3 + 2, "Kit / unit: 3 kit rows + 2 ring rows");
 ui.dlAddBox(); ui.dlAddBox();
@@ -49,4 +49,25 @@ assert.strictEqual(ui.dlGroups().length, 3 + 1, "Item: ring, ball, block rows + 
 assert.match(els["dl-items"].innerHTML, /Split/, "a piece spread over boxes shows as Split");
 ui.dlMoveLines(rings.map(x => x.idx).join(","), "0");
 assert.strictEqual(ui.get()[0].lines.filter(i => rings.some(r => r.idx === i)).length, 3, "all rings bundled into one box");
-console.log("15 checks passed");
+
+// Complete Kits: the mat always ships in its own box; auto-split keeps to 5 boxes.
+const complete = (qty) => ({ items: [{ product_id: "pilates-complete-kit", product_name: "Pilates Complete Kit", color: "Coffee", quantity: qty, unit_paise: 2999900,
+    kit_components: [{ product_id: "yoga-mat-5mm" }, { product_id: "pilates-ring" }, { product_id: "pilates-ball" }, { product_id: "capsule-2kg" }, { product_id: "ankle-weights-2lb" }, { product_id: "yoga-block" }] }] });
+const C1 = t.orderLines(complete(1));
+assert.strictEqual(C1.filter(x => x.own_box).length, 1, "the mat is marked as its own box");
+ui.set(C1, [{ lines: C1.map(x => x.idx) }]); ui.dlSetView("kit");
+assert.strictEqual(ui.dlGroups().length, 2, "one kit = two rows: mat, rest of kit");
+assert.ok(ui.dlGroups().some(g => /rest of kit, 5 pieces/.test(g.name)));
+ui.dlAutoPack();
+assert.deepStrictEqual(ui.get().map(b => b.lines.length), [5, 1], "one kit auto-splits into kit box + mat box");
+const C3 = t.orderLines(complete(3));
+ui.set(C3, [{ lines: C3.map(x => x.idx) }]); ui.dlAutoPack();
+const mats = (b) => b.lines.filter(i => C3[i].own_box).length;
+assert.strictEqual(ui.get().length, 5, "3 kits fit Delhivery's 5 boxes");
+assert.deepStrictEqual(ui.get().map(mats), [0, 0, 0, 2, 1], "3 kit boxes, then 2 mats together + 1 mat");
+assert.ok(ui.get()[3].weight_g >= 6500 && ui.get()[3].h === 26, "two mats: weight and height add up");
+const C5 = t.orderLines(complete(5));
+ui.set(C5, [{ lines: C5.map(x => x.idx) }]); ui.dlAutoPack();
+assert.strictEqual(ui.get().length, 5, "5 kits still fit in 5 boxes");
+assert.strictEqual(ui.get().reduce((n, b) => n + b.lines.length, 0), C5.length, "nothing left out");
+console.log("24 checks passed");
