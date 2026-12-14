@@ -113,7 +113,9 @@ const login = async (password) => {
     }
     const daysAgo = (d) => new Date(Date.now() - d * 864e5).toISOString();
     const ORDERS = [
-        { id: "new", status: "delivered", created_at: daysAgo(3), guest_name: "A", razorpay_payment_id: "pay_1", ga_client_id: "g", wallet_earned_paise: 100, amount_paise: 100 },
+        { id: "new", status: "delivered", created_at: daysAgo(3), guest_name: "A", razorpay_payment_id: "pay_1", ga_client_id: "g", wallet_earned_paise: 100, amount_paise: 100,
+          amount_paid_paise: 100, discount_amount: 10, shipping_cost_paise: 50,
+          items: [{ product_name: "Kit", quantity: 1, unit_paise: 100, amount_paise: 100, kit_components: [{ product_id: "pilates-ring", price: 5 }] }] },
         { id: "old", status: "delivered", created_at: daysAgo(60), guest_name: "B", amount_paise: 100 },
         { id: "old-toship", status: "cod_unpaid", created_at: daysAgo(45), guest_name: "C", amount_paise: 100 },
         { id: "old-transit", status: "shipped", created_at: daysAgo(40), guest_name: "D", amount_paise: 100 },
@@ -128,13 +130,15 @@ const login = async (password) => {
     await check("owner still gets every order with every field", async () => {
         const o = await getOrders(owner.token);
         assert.deepStrictEqual(o.map(x => x.id), ["new", "old", "old-toship", "old-transit"]);
-        assert.strictEqual(o[0].razorpay_payment_id, "pay_1");
+        assert.strictEqual(o[0].razorpay_payment_id, "pay_1"); assert.strictEqual(o[0].amount_paise, 100); assert.strictEqual(o[0].items[0].unit_paise, 100);
     });
     await check("staff get the last 30 days plus older orders still to ship / in transit, without payment, GA or coins fields", async () => {
         const o = await getOrders(staff.token);
         assert.deepStrictEqual(o.map(x => x.id), ["new", "old-toship", "old-transit"]);
         assert.ok(!("razorpay_payment_id" in o[0]) && !("ga_client_id" in o[0]) && !("wallet_earned_paise" in o[0]));
-        assert.strictEqual(o[0].guest_name, "A"); assert.strictEqual(o[0].amount_paise, 100);
+        assert.strictEqual(o[0].guest_name, "A");
+        assert.ok(!("amount_paise" in o[0]) && !("amount_paid_paise" in o[0]) && !("discount_amount" in o[0]) && !("shipping_cost_paise" in o[0]), "no order prices");
+        assert.deepStrictEqual(o[0].items, [{ product_name: "Kit", quantity: 1, kit_components: [{ product_id: "pilates-ring" }] }], "no item prices");
     });
     await check("staff can't cancel an order; they can still mark it shipped", async () => {
         const writes = [];
@@ -176,6 +180,18 @@ const login = async (password) => {
         assert.ok(/btn-outline owner-only[^`]*openCancel/.test(o));
         const e = fs.readFileSync(path.join(root, "admin/events.html"), "utf8");
         assert.ok(/<th class="hide-m owner-only">Revenue<\/th>/.test(e) && /stat owner-only"><b>\$\{revenue/.test(e) && /isPaid\(b\) \? " owner-only"/.test(e) && /applyRole\(\);\s*document\.getElementById\("lock"\)/.test(e));
+    });
+    await check("Delhivery preview for staff has no prices; booking takes the money fields from the order", async () => {
+        const { _test } = fresh("delhivery-ship.js");
+        const sh = _test.hidePrices({ name: "A", payment_mode: "COD", cod_amount: 999, total_amount: 999, products_desc: "Kit Rs 999",
+            lines: [{ idx: 0, name: "Ring", unit: 999, kit: { name: "Kit", unit: 999, size: 1, what: "Pilates ring" } }] });
+        assert.ok(!("cod_amount" in sh) && !("total_amount" in sh) && !("products_desc" in sh) && sh.is_cod);
+        assert.ok(!("unit" in sh.lines[0]) && !("unit" in sh.lines[0].kit) && sh.lines[0].kit.what === "Pilates ring");
+        const src = fs.readFileSync(fnPath("delhivery-ship.js"), "utf8");
+        assert.ok(/if \(!owner\) \{ const d = defaultsFor\(order\); \["cod_amount", "total_amount", "products_desc", "payment_mode"\]/.test(src));
+        const o = fs.readFileSync(path.join(root, "admin/orders.html"), "utf8");
+        assert.ok(o.includes('<th class="owner-only">Amount</th>') && o.includes('<td class="amount owner-only">') && o.includes('detail-row owner-only"><span class="detail-key">Amount'));
+        assert.ok(/modal-field span-2 owner-only"><label class="modal-label">Declared value/.test(o) && /span-6 owner-only"><label class="modal-label">Description on the label/.test(o));
     });
     console.log(`\n${n} checks passed`);
 })().catch((e) => { console.error(e); process.exit(1); });
