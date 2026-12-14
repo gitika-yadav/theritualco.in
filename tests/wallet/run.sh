@@ -50,6 +50,7 @@ node tests/meta/emq.test.js
 node tests/meta/pixel.test.js
 node tests/payments/settle.test.js
 node tests/admin/kit-pack.test.js
+node tests/admin/ship-boxes.test.js
 node tests/analytics/margins.test.js
 node tests/inventory/insights.test.js
 node tests/planning/planning.test.js
