@@ -51,12 +51,15 @@ function pieces(items) {
 
 const rupees = (n) => Math.round(Number(n) || 0);
 
-// One entry per order line (a kit becomes one line per piece), with its packed weight/box
-// size from shipping-config and its real selling price.
+// One entry per unit ordered (a kit becomes one line per piece, per kit), with
+// its packed weight/box size from shipping-config and its real selling price.
+// Three Complete Kits give three sets of piece lines, so the packer can send
+// each kit in its own box, or bundle the same piece from all three together
+// (B2B). Lines of one kit copy share `set`; `unit_no`/`of` say which copy.
 function orderLines(order) {
     const out = [];
     (order.items || []).forEach((i, item) => {
-        const qty = Number(i.quantity ?? i.qty ?? 1) || 1;
+        const qty = Math.max(1, Math.floor(Number(i.quantity ?? i.qty ?? 1) || 1));
         const unit = (mrp) => i.unit_paise != null ? Number(i.unit_paise) / 100 : (Number(i.price) || mrp);
         const brand = String(i.product_name || i.product_id || "Item").replace(/\s*\(Pre-order[^)]*\)/i, "").trim();
         const kit = Array.isArray(i.kit_components) && i.kit_components.length ? i.kit_components : null;
@@ -66,8 +69,10 @@ function orderLines(order) {
             const pk = PACKAGES[id] || FALLBACK;
             // Lead with what the item is, so the hub X-ray matches the manifest.
             const name = WHAT[id] ? `${WHAT[id]} - ${brand}` : brand;
-            out.push({ idx: out.length, item, name: `${name}${i.color ? ` (${i.color})` : ""}`, qty, unit: rupees(unit(pk.mrp)),
-                       weight_g: pk.weight_g * qty, l: pk.l, w: pk.w, h: pk.h * qty, pieces: qty });
+            for (let u = 0; u < qty; u++)
+                out.push({ idx: out.length, item, set: `${item}.${u}`, unit_no: u + 1, of: qty, piece: 0,
+                           name: `${name}${i.color ? ` (${i.color})` : ""}`, qty: 1, unit: rupees(unit(pk.mrp)),
+                           weight_g: pk.weight_g, l: pk.l, w: pk.w, h: pk.h, pieces: 1 });
             return;
         }
 
@@ -78,38 +83,44 @@ function orderLines(order) {
         const kitMrp = parts.reduce((n, p) => n + (PACKAGES[p.id] || FALLBACK).mrp * p.qty, 0);
         const shares = splitAmount(unit(kitMrp), parts.map(p => (PACKAGES[p.id] || FALLBACK).mrp * p.qty));
         const kitName = `${brand}${i.color ? ` (${i.color})` : ""}`;
-        parts.forEach((p, n) => {
+        for (let u = 0; u < qty; u++) parts.forEach((p, n) => {
             const pk = PACKAGES[p.id] || FALLBACK;
-            out.push({ idx: out.length, item, kit: { name: kitName, unit: rupees(unit(kitMrp)), size: parts.length, what: WHAT[p.id] || "" },
-                       name: `${WHAT[p.id] || p.id}${p.color ? ` (${p.color})` : ""} - from ${brand}`, qty, unit: shares[n],
-                       weight_g: pk.weight_g * p.qty * qty, l: pk.l, w: pk.w, h: pk.h * p.qty * qty, pieces: p.qty * qty });
+            out.push({ idx: out.length, item, set: `${item}.${u}`, unit_no: u + 1, of: qty, piece: n,
+                       kit: { name: kitName, unit: rupees(unit(kitMrp)), size: parts.length, what: WHAT[p.id] || "" },
+                       name: `${WHAT[p.id] || p.id}${p.color ? ` (${p.color})` : ""} - from ${brand}`, qty: 1, unit: shares[n],
+                       weight_g: pk.weight_g * p.qty, l: pk.l, w: pk.w, h: pk.h * p.qty, pieces: p.qty });
         });
     });
     return out;
 }
 
-// "Ankle weights (...) - The Ritual Cuffs (Cream) Rs 3499 + Fitness kit: Yoga mat, ... - Yoga Essentials Kit (Pink) Rs 5799"
+// "Ankle weights (...) - The Ritual Cuffs (Cream) Rs 3499 + Fitness kit: Yoga mat, ... - Yoga Essentials Kit (Pink) x2 Rs 11598"
 // Delhivery's order API has no per-product price field, so the real price of
-// each item goes in the contents text. A kit whose pieces are all in the same
-// box is described as one kit; pieces of a kit split across boxes are listed one by one.
+// each item goes in the contents text. A kit copy whose pieces are all in the
+// same box is described as one kit; pieces of a split kit are listed one by
+// one. Identical entries are merged into "xN" with their total price.
 function describe(lines) {
-    const out = [];
-    const seen = new Set();
+    const entries = [];   // [text, unit price]
+    const done = new Set();
     lines.forEach(x => {
         if (x.kit) {
-            if (seen.has(x.item)) return;
-            const mine = lines.filter(y => y.item === x.item);
+            if (done.has(x.set)) return;
+            const mine = lines.filter(y => y.set === x.set);
             if (mine.length === x.kit.size) {
-                seen.add(x.item);
+                done.add(x.set);
                 const whats = [...new Set(mine.map(y => y.kit.what).filter(Boolean))];
-                const name = whats.length ? `Fitness kit: ${whats.join(", ")} - ${x.kit.name}` : x.kit.name;
-                out.push(`${name}${x.qty > 1 ? ` x${x.qty}` : ""} Rs ${x.kit.unit * x.qty}`);
+                entries.push([whats.length ? `Fitness kit: ${whats.join(", ")} - ${x.kit.name}` : x.kit.name, x.kit.unit]);
                 return;
             }
         }
-        out.push(`${x.name}${x.qty > 1 ? ` x${x.qty}` : ""} Rs ${x.unit * x.qty}`);
+        entries.push([x.name, x.unit * (x.qty || 1)]);
     });
-    return out.join(" + ").slice(0, 250);
+    const merged = new Map();
+    entries.forEach(([text, price]) => {
+        const m = merged.get(text) || { n: 0, rs: 0 };
+        m.n++; m.rs += price; merged.set(text, m);
+    });
+    return [...merged].map(([text, m]) => `${text}${m.n > 1 ? ` x${m.n}` : ""} Rs ${m.rs}`).join(" + ").slice(0, 250);
 }
 
 function boxFor(lines) {

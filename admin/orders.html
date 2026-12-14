@@ -125,6 +125,9 @@
         .dl-items{grid-column:span 6;width:100%;border-collapse:collapse;font-size:12px;}
         .dl-items td{padding:6px 4px;border-bottom:0.5px solid #f0ece8;vertical-align:middle;}
         .dl-items select{padding:4px 6px;font-size:12px;}
+        .dl-packby{align-items:center;flex-wrap:wrap;gap:4px;}
+        .dl-packby button{background:none;border:1px solid #d8d0c6;border-radius:14px;padding:4px 12px;font-size:12px;color:#3a3330;cursor:pointer;}
+        .dl-packby button.on{background:#1d1a18;border-color:#1d1a18;color:#f6f2ec;}
         .dl-box{grid-column:span 6;display:grid;grid-template-columns:70px 1fr 1fr 1fr 1fr 1fr 1fr 24px;gap:6px;align-items:center;font-size:12px;}
         .dl-box input{padding:6px 7px;font-size:12px;width:100%;box-sizing:border-box;}
         .dl-box .lbl{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#a09890;}
@@ -302,6 +305,12 @@
 
             <div class="dl-section">Contents</div>
             <div class="modal-field span-6"><label class="modal-label">Description on the label (each item's real price)</label><input id="dl-desc"/></div>
+            <div class="dl-packby" id="dl-packby" style="grid-column:span 6;display:none;">
+                <span class="modal-label" style="margin:0 8px 0 0;">Pack by</span>
+                <button type="button" data-v="kit" onclick="dlSetView('kit')">Kit / unit</button>
+                <button type="button" data-v="item" onclick="dlSetView('item')">Item</button>
+                <span id="dl-packby-hint" style="font-size:11px;color:#8a7f76;margin-left:8px;"></span>
+            </div>
             <table class="dl-items" id="dl-items"></table>
 
             <div class="dl-section">Boxes</div>
@@ -640,12 +649,42 @@
         return `<span style="color:${off ? "#b4563a" : "#8a7f76"}">bills ~${(bill / 1000).toFixed(1)} kg${off ? " ⚠" : ""}</span>`;
     }
     function dlBill(i) { const el = document.getElementById("dl-bill-" + i); if (el) el.innerHTML = dlBillText(DL_BOXES[i]); }
+    // Rows in the item list. "kit": one row per kit copy / unit, so 3 Complete
+    // Kits can go in 3 boxes. "item": one row per piece type across all copies,
+    // so all 3 rings can be bundled together (B2B). Moving a row moves every
+    // line in it.
+    let DL_VIEW = "kit";
+    function dlGroups() {
+        const map = new Map();
+        DL_LINES.forEach(x => {
+            const key = DL_VIEW === "kit" ? (x.set ?? "l" + x.idx) : `${x.item}:${x.piece ?? 0}`;
+            if (!map.has(key)) map.set(key, []);
+            map.get(key).push(x.idx);
+        });
+        return [...map.values()].map(idxs => {
+            const ls = idxs.map(i => DL_LINES.find(x => x.idx === i));
+            const x = ls[0], of = x.of || 1;
+            let name;
+            if (DL_VIEW === "kit") name = (x.kit ? `${x.kit.name} — ${ls.length} piece${ls.length > 1 ? "s" : ""}` : x.name) + (of > 1 ? ` · ${x.unit_no} of ${of}` : "");
+            else name = x.name + (ls.length > 1 ? " ×" + ls.length : "");
+            return { idxs, name, value: ls.reduce((n, y) => n + y.unit * (y.qty || 1), 0) };
+        });
+    }
+    function dlSetView(v) { DL_VIEW = v; dlRenderItems(); }
     function dlRenderItems() {
         const multi = DL_BOXES.length > 1;
-        document.getElementById("dl-items").innerHTML = DL_LINES.map(x => {
-            const box = DL_BOXES.findIndex(b => b.lines.includes(x.idx));
-            return `<tr><td>${dlEsc(x.name)}${x.qty > 1 ? " ×" + x.qty : ""}</td><td style="text-align:right;">₹${(x.unit * x.qty).toLocaleString("en-IN")}</td>
-              <td style="text-align:right;width:90px;">${multi ? `<select onchange="dlMoveLine(${x.idx}, this.value)">${DL_BOXES.map((_, i) => `<option value="${i}" ${i === box ? "selected" : ""}>Box ${i + 1}</option>`).join("")}</select>` : ""}</td></tr>`;
+        const hasCopies = DL_LINES.some(x => (x.of || 1) > 1 || x.kit);
+        const pb = document.getElementById("dl-packby");
+        pb.style.display = hasCopies && DL_LINES.length > 1 ? "flex" : "none";
+        pb.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === DL_VIEW));
+        document.getElementById("dl-packby-hint").textContent = DL_VIEW === "kit" ? "each kit stays together" : "same items bundled together";
+        document.getElementById("dl-items").innerHTML = dlGroups().map(g => {
+            const boxes = [...new Set(g.idxs.map(i => DL_BOXES.findIndex(b => b.lines.includes(i))))];
+            const box = boxes.length === 1 ? boxes[0] : -1;
+            const opts = (box < 0 ? `<option value="" selected disabled>Split</option>` : "") +
+                DL_BOXES.map((_, i) => `<option value="${i}" ${i === box ? "selected" : ""}>Box ${i + 1}</option>`).join("");
+            return `<tr><td>${dlEsc(g.name)}</td><td style="text-align:right;">₹${g.value.toLocaleString("en-IN")}</td>
+              <td style="text-align:right;width:90px;">${multi ? `<select onchange="dlMoveLines('${g.idxs.join(",")}', this.value)">${opts}</select>` : ""}</td></tr>`;
         }).join("");
     }
     function dlRenderBoxes() {
@@ -668,11 +707,17 @@
     }
     function dlAddBox() {
         if (DL_BOXES.length >= 5) return;
-        // move the last item of the fullest box into the new box as a start
+        // start the new box with the last row (kit or item, per the view) of the fullest box
         const from = DL_BOXES.reduce((best, b, i) => b.lines.length > DL_BOXES[best].lines.length ? i : best, 0);
-        const moved = DL_BOXES[from].lines.length > 1 ? [DL_BOXES[from].lines.pop()] : [];
-        DL_BOXES[from] = { ...DL_BOXES[from], ...dlSuggest(DL_BOXES[from]) };
-        const nb = { lines: moved }; Object.assign(nb, dlSuggest(nb));
+        const inFrom = dlGroups().filter(g => g.idxs.every(i => DL_BOXES[from].lines.includes(i)));
+        const nb = { lines: [] };
+        if (inFrom.length > 1 || (inFrom.length === 1 && DL_BOXES[from].lines.length > inFrom[0].idxs.length)) {
+            const moved = inFrom[inFrom.length - 1].idxs;
+            DL_BOXES[from].lines = DL_BOXES[from].lines.filter(i => !moved.includes(i));
+            DL_BOXES[from] = { ...DL_BOXES[from], ...dlSuggest(DL_BOXES[from]) };
+            nb.lines = [...moved];
+        }
+        Object.assign(nb, dlSuggest(nb));
         DL_BOXES.push(nb); dlRenderBoxes();
     }
     function dlRemoveBox(i) {
@@ -680,10 +725,13 @@
         DL_BOXES[0].lines.push(...lines); Object.assign(DL_BOXES[0], dlSuggest(DL_BOXES[0]));
         dlRenderBoxes();
     }
-    function dlMoveLine(idx, to) {
-        to = +to;
-        DL_BOXES.forEach((b, i) => { if (b.lines.includes(idx) && i !== to) { b.lines = b.lines.filter(x => x !== idx); Object.assign(b, dlSuggest(b)); } });
-        if (!DL_BOXES[to].lines.includes(idx)) DL_BOXES[to].lines.push(idx);
+    function dlMoveLines(idxs, to) {
+        if (to === "") return;
+        to = +to; idxs = String(idxs).split(",").map(Number);
+        DL_BOXES.forEach((b, i) => {
+            if (i !== to && idxs.some(x => b.lines.includes(x))) { b.lines = b.lines.filter(x => !idxs.includes(x)); Object.assign(b, dlSuggest(b)); }
+        });
+        idxs.forEach(x => { if (!DL_BOXES[to].lines.includes(x)) DL_BOXES[to].lines.push(x); });
         Object.assign(DL_BOXES[to], dlSuggest(DL_BOXES[to]));
         dlRenderBoxes();
     }
@@ -736,6 +784,7 @@
             }
             Object.entries(DL_FIELDS).forEach(([k, f]) => { document.getElementById("dl-" + f).value = shipment[k] ?? ""; });
             DL_LINES = shipment.lines || [];
+            DL_VIEW = "kit";
             DL_BOXES = (shipment.boxes && shipment.boxes.length ? shipment.boxes : [{ weight_g: shipment.weight_g, l: shipment.l, w: shipment.w, h: shipment.h, lines: DL_LINES.map(x => x.idx) }])
                 .map(b => ({ ...b, lines: [...(b.lines || [])] }));
             dlRenderBoxes();
@@ -745,7 +794,7 @@
             if (order.payment_method === "event_stock") hints.push("Event stock — from the event pool, website stock untouched. Declared value uses product prices.");
             else if (order.status === "gifted") hints.push("Gift order — declared value uses product prices (no money collected).");
             if (!shipment.city || !shipment.state || !shipment.pin) hints.push("Couldn't read city/state/pincode from the address — please fill them in.");
-            if (DL_LINES.length > 1) hints.push("Packing in more than one box? Add a box and choose which item goes where — each box gets its own weight, size and label.");
+            if (DL_LINES.length > 1) hints.push("Packing in more than one box? Add a box and choose what goes where — “Kit / unit” keeps each kit together, “Item” bundles the same items (e.g. all rings) together — each box gets its own weight, size and label.");
             document.getElementById("dl-hint").textContent = hints.join(" ");
             btn.disabled = false;
         } catch (err) {
