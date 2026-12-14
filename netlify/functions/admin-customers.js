@@ -6,6 +6,7 @@
 // A "customer" is one person across website orders and event bookings, matched
 // by phone (last 10 digits) or email, so someone who used a different email but
 // the same phone is still one customer.
+// Orders from one person on the same day count as one purchase.
 // Counts as a purchase:
 //   - retail website orders that were paid or are on their way
 //     (paid, cod_unpaid, shipped, delivered). RTO / returned / pending don't count.
@@ -79,6 +80,22 @@ exports.handler = async (event) => {
     });
     const groups = {};
     purchases.forEach((p, i) => { const root = find("x:" + i); (groups[root] ||= []).push(p); });
+
+    // Orders one person placed on the same day (IST) are one purchase: a cart
+    // split into two checkouts, or an add-on minutes later, isn't a return visit.
+    const dayOf = iso => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    Object.keys(groups).forEach(root => {
+        const merged = [];
+        groups[root].forEach(p => {
+            const prev = merged[merged.length - 1];
+            const same = prev && p.kind === "order" && prev.kind === "order" && dayOf(p.at) === dayOf(prev.at);
+            if (!same) return merged.push({ ...p, ids: [p.id] });
+            prev.amount += p.amount;
+            prev.ids.push(p.id);
+            prev.what = [...new Set([...prev.what.split(", "), ...p.what.split(", ")])].filter(Boolean).join(", ");
+        });
+        groups[root] = merged;
+    });
 
     const customers = Object.values(groups).map(list => {
         const orders = list.filter(p => p.kind === "order");
