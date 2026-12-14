@@ -15,7 +15,7 @@
 //      DELHIVERY_ENV=staging to use Delhivery's test server
 
 const { createClient } = require("@supabase/supabase-js");
-const { verifyAdminToken, getTokenFromEvent, hasArea } = require("./shared/verify-admin-token");
+const { verifyAdminToken, getTokenFromEvent, hasArea, adminRole } = require("./shared/verify-admin-token");
 const { logActivity } = require("./shared/admin-users");
 const { PICKUP_LOCATION, PACKAGES, FALLBACK, WHAT, OWN_BOX } = require("./shared/shipping-config");
 
@@ -121,6 +121,13 @@ function describe(lines) {
         m.n++; m.rs += price; merged.set(text, m);
     });
     return [...merged].map(([text, m]) => `${text}${m.n > 1 ? ` x${m.n}` : ""} Rs ${m.rs}`).join(" + ").slice(0, 250);
+}
+
+// What staff get from preview: everything to pack and book, no prices.
+function hidePrices(s) {
+    const { cod_amount, total_amount, products_desc, ...rest } = s;
+    return { ...rest, prices_hidden: true, is_cod: s.payment_mode === "COD",
+        lines: (s.lines || []).map(({ unit, kit, ...x }) => ({ ...x, ...(kit ? { kit: { name: kit.name, size: kit.size, what: kit.what } } : {}) })) };
 }
 
 function boxFor(lines) {
@@ -251,6 +258,7 @@ async function fetchWaybills(count) {
 exports.handler = async (event) => {
     if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed" });
     if (!hasArea(getTokenFromEvent(event), "orders")) return json(401, { error: "Unauthorized" });
+    const owner = adminRole(getTokenFromEvent(event)) === "owner";
     if (!process.env.DELHIVERY_TOKEN) return json(500, { error: "DELHIVERY_TOKEN is not set in Netlify" });
 
     const body = JSON.parse(event.body || "{}");
@@ -277,7 +285,8 @@ exports.handler = async (event) => {
         if (error || !order) return json(404, { error: "Order not found" });
 
         if (body.action === "preview") {
-            return json(200, { shipment: defaultsFor(order), existing_awb: order.courier === "Delhivery" ? order.tracking_number : null,
+            const shipment = defaultsFor(order);
+            return json(200, { shipment: owner ? shipment : hidePrices(shipment), existing_awb: order.courier === "Delhivery" ? order.tracking_number : null,
                 existing_boxes: order.courier === "Delhivery" ? (order.shipment_boxes || null) : null });
         }
 
@@ -288,6 +297,8 @@ exports.handler = async (event) => {
         }
 
         const s = { ...defaultsFor(order), ...(body.shipment || {}) };
+        // Staff never see prices, so the money fields always come from the order.
+        if (!owner) { const d = defaultsFor(order); ["cod_amount", "total_amount", "products_desc", "payment_mode"].forEach(k => { s[k] = d[k]; }); }
         s.phone = String(s.phone || "").replace(/\D/g, "").slice(-10);
         const errs = validate(s);
         if (errs.length) return json(400, { error: "Please check: " + errs.join(", ") });
@@ -383,4 +394,4 @@ exports.handler = async (event) => {
     }
 };
 
-exports._test = { parseAddress, pieces, defaultsFor, validate, orderLines, describe, boxFor, splitAmount };
+exports._test = { hidePrices, parseAddress, pieces, defaultsFor, validate, orderLines, describe, boxFor, splitAmount };

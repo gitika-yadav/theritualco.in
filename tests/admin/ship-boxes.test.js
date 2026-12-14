@@ -35,7 +35,7 @@ const html = fs.readFileSync(path.join(__dirname, "../../admin/orders.html"), "u
 const src = html.slice(html.indexOf("let DL_LINES = []"), html.indexOf("async function dlApi"));
 const el = () => ({ style: {}, innerHTML: "", textContent: "", querySelectorAll: () => [] });
 const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()) };
-const ui = new Function("document", src + "; return { set: (l, b) => { DL_LINES = l; DL_BOXES = b; }, get: () => DL_BOXES, dlGroups, dlSetView, dlMoveLines, dlAddBox, dlAutoPack };")(document);
+const ui = new Function("document", "const money = (r) => \"₹\" + r;" + src + "; return { set: (l, b) => { DL_LINES = l; DL_BOXES = b; }, get: () => DL_BOXES, dlGroups, dlSetView, dlMoveLines, dlAddBox, dlAutoPack };")(document);
 ui.set(L, [{ lines: L.map(x => x.idx) }]);
 assert.strictEqual(ui.dlGroups().length, 3 + 2, "Kit / unit: 3 kit rows + 2 ring rows");
 ui.dlAddBox(); ui.dlAddBox();

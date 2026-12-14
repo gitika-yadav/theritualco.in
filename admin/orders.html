@@ -216,7 +216,7 @@
     <div class="table-wrap">
         <table>
             <thead>
-            <tr><th><input type="checkbox" class="bulk-cb" id="bulk-all" title="Select all orders to ship" onclick="selectAllToShip(this.checked)"/>Order</th><th>Customer</th><th>Product</th><th>Amount</th><th>Status</th><th>Date</th><th>Actions</th></tr>
+            <tr><th><input type="checkbox" class="bulk-cb" id="bulk-all" title="Select all orders to ship" onclick="selectAllToShip(this.checked)"/>Order</th><th>Customer</th><th>Product</th><th class="owner-only">Amount</th><th>Status</th><th>Date</th><th>Actions</th></tr>
             </thead>
             <tbody id="orders-tbody"><tr><td colspan="7" class="empty">Loading orders...</td></tr></tbody>
         </table>
@@ -300,11 +300,11 @@
             <div class="dl-section">Payment</div>
             <div class="modal-field span-2"><label class="modal-label">Mode</label>
                 <select id="dl-mode" onchange="dlModeChange()"><option value="Prepaid">Prepaid</option><option value="COD">COD</option></select></div>
-            <div class="modal-field span-2"><label class="modal-label">COD to collect (₹)</label><input id="dl-cod" type="number" min="0"/></div>
-            <div class="modal-field span-2"><label class="modal-label">Declared value (₹)</label><input id="dl-value" type="number" min="1"/></div>
+            <div class="modal-field span-2 owner-only"><label class="modal-label">COD to collect (₹)</label><input id="dl-cod" type="number" min="0"/></div>
+            <div class="modal-field span-2 owner-only"><label class="modal-label">Declared value (₹)</label><input id="dl-value" type="number" min="1"/></div>
 
             <div class="dl-section">Contents</div>
-            <div class="modal-field span-6"><label class="modal-label">Description on the label (each item's real price)</label><input id="dl-desc"/></div>
+            <div class="modal-field span-6 owner-only"><label class="modal-label">Description on the label (each item's real price)</label><input id="dl-desc"/></div>
             <div class="dl-packby" id="dl-packby" style="grid-column:span 6;display:none;">
                 <span class="modal-label" style="margin:0 8px 0 0;">Pack by</span>
                 <button type="button" data-v="kit" onclick="dlSetView('kit')">Kit / unit</button>
@@ -394,6 +394,8 @@
 
     // Staff tokens look like "<expires>.staff.<sig>"; the server enforces what staff can load.
     function isStaff() { const p = (SESSION_TOKEN || "").split("."); return !!SESSION_TOKEN && p.length !== 2; } // any login that isn't the owner
+    // Order prices are owner-only: "" for staff.
+    const money = (rupees) => isStaff() ? "" : "₹" + Number(rupees || 0).toLocaleString("en-IN");
     function applyRole() { document.body.classList.toggle("is-staff", isStaff()); }
 
     async function unlock() {
@@ -566,7 +568,7 @@
       <td onclick="if(event.target.classList.contains('bulk-cb'))event.stopPropagation()">${canBulk(o) ? `<input type="checkbox" class="bulk-cb" ${BULK.has(o.id) ? "checked" : ""} onchange="toggleBulk('${o.id}', this.checked)"/>` : ""}<span class="order-id">#${shortId}</span></td>
       <td><div class="customer-name">${name}</div><div class="customer-email">${email}</div></td>
       <td>${product}${o.is_gift ? ' <span class="gift-badge" title="Gift order">Gift</span>' : ""}${isEv ? ` <span class="gift-badge" title="From the event pool — website stock untouched">Event · ${(o.items && o.items[0] && o.items[0].event_name) || ""}</span>` : ""}</td>
-      <td class="amount">${amount}</td>
+      <td class="amount owner-only">${amount}</td>
       <td>${badge}</td>
       <td style="color:#a09890;">${date}</td>
       <td onclick="event.stopPropagation()">${shipBtn}</td>
@@ -580,7 +582,7 @@
         const order = allOrders.find(o => o.id === id);
         const codNote = order.status === "cod_unpaid" ? " · COD — confirm cash collected before shipping" : order.payment_method === "event_stock" ? " · Event stock (from the event pool)" : order.payment_method === "event_gift" ? " · Gifted at an event (not a sale)" : order.payment_method === "replacement" ? " · Free replacement (not a sale)" : order.status === "gifted" ? " · Gift order" : "";
         document.getElementById("ship-modal-sub").textContent =
-            `${order.guest_name || "Customer"} · ${itemsSummary(order.items)} · ₹${((order.amount_paise||0)/100).toLocaleString("en-IN")}${codNote}`;
+            `${order.guest_name || "Customer"} · ${itemsSummary(order.items)}${isStaff() ? "" : " · " + money((order.amount_paise||0)/100)}${codNote}`;
         document.getElementById("ship-tracking").value = "";
         document.getElementById("ship-note").value = "";
         document.getElementById("ship-status").textContent = "";
@@ -674,7 +676,7 @@
                 name = (x.kit ? `${x.kit.name} — ${part}` : x.name) + (of > 1 ? ` · ${x.unit_no} of ${of}` : "");
             }
             else name = x.name + (ls.length > 1 ? " ×" + ls.length : "");
-            return { idxs, name, value: ls.reduce((n, y) => n + y.unit * (y.qty || 1), 0) };
+            return { idxs, name, value: ls.reduce((n, y) => n + (y.unit || 0) * (y.qty || 1), 0) };
         });
     }
     function dlSetView(v) { DL_VIEW = v; dlRenderItems(); }
@@ -716,16 +718,16 @@
             const box = boxes.length === 1 ? boxes[0] : -1;
             const opts = (box < 0 ? `<option value="" selected disabled>Split</option>` : "") +
                 DL_BOXES.map((_, i) => `<option value="${i}" ${i === box ? "selected" : ""}>Box ${i + 1}</option>`).join("");
-            return `<tr><td>${dlEsc(g.name)}</td><td style="text-align:right;">₹${g.value.toLocaleString("en-IN")}</td>
+            return `<tr><td>${dlEsc(g.name)}</td><td style="text-align:right;">${money(g.value)}</td>
               <td style="text-align:right;width:90px;">${multi ? `<select onchange="dlMoveLines('${g.idxs.join(",")}', this.value)">${opts}</select>` : ""}</td></tr>`;
         }).join("");
     }
     function dlRenderBoxes() {
         const el = document.getElementById("dl-boxes");
         el.innerHTML = DL_BOXES.map((b, i) => {
-            const value = DL_LINES.filter(x => b.lines.includes(x.idx)).reduce((n, x) => n + x.unit * x.qty, 0);
+            const value = DL_LINES.filter(x => b.lines.includes(x.idx)).reduce((n, x) => n + (x.unit || 0) * (x.qty || 1), 0);
             return `<div class="dl-box">
-              <div><div class="lbl">Box ${i + 1}</div><div class="val">₹${value.toLocaleString("en-IN")}</div></div>
+              <div><div class="lbl">Box ${i + 1}</div><div class="val">${money(value) || "&nbsp;"}</div></div>
               <div><div class="lbl">Weight g</div><input type="number" inputmode="numeric" min="1" value="${b.weight_g}" oninput="DL_BOXES[${i}].weight_g=+this.value;dlBill(${i})"></div>
               <div><div class="lbl">L cm</div><input type="number" inputmode="numeric" min="1" value="${b.l}" oninput="DL_BOXES[${i}].l=+this.value;dlBill(${i})"></div>
               <div><div class="lbl">W cm</div><input type="number" inputmode="numeric" min="1" value="${b.w}" oninput="DL_BOXES[${i}].w=+this.value;dlBill(${i})"></div>
@@ -798,7 +800,7 @@
         e && e.stopPropagation();
         dlOrderId = id;
         const order = allOrders.find(o => o.id === id);
-        document.getElementById("dl-sub").textContent = `${order.guest_name || "Customer"} · ${itemsSummary(order.items)} · ₹${((order.amount_paise||0)/100).toLocaleString("en-IN")}`;
+        document.getElementById("dl-sub").textContent = `${order.guest_name || "Customer"} · ${itemsSummary(order.items)}${isStaff() ? "" : " · " + money((order.amount_paise||0)/100)}`;
         document.getElementById("dl-form").style.display = "";
         document.getElementById("dl-footer").style.display = "";
         document.getElementById("dl-done").style.display = "none";
@@ -823,7 +825,7 @@
             if (DL_LINES.some(x => x.kit && x.own_box) && DL_LINES.some(x => x.kit && !x.own_box)) dlAutoPack(); else dlRenderBoxes();
             dlModeChange();
             const hints = [];
-            if (order.status === "cod_unpaid") hints.push("COD order — Delhivery will collect ₹" + shipment.cod_amount + " on delivery.");
+            if (order.status === "cod_unpaid") hints.push(isStaff() ? "COD order — Delhivery collects the payment on delivery." : "COD order — Delhivery will collect ₹" + shipment.cod_amount + " on delivery.");
             if (order.payment_method === "event_stock") hints.push("Event stock — from the event pool, website stock untouched. Declared value uses product prices.");
             else if (order.status === "gifted") hints.push("Gift order — declared value uses product prices (no money collected).");
             if (!shipment.city || !shipment.state || !shipment.pin) hints.push("Couldn't read city/state/pincode from the address — please fill them in.");
@@ -882,7 +884,7 @@
         shipment.boxes = DL_BOXES.map(b => ({ weight_g: b.weight_g, l: b.l, w: b.w, h: b.h, lines: b.lines }));
         Object.assign(shipment, { weight_g: DL_BOXES.reduce((n, b) => n + b.weight_g, 0), l: DL_BOXES[0].l, w: DL_BOXES[0].w, h: DL_BOXES[0].h });
         const boxText = DL_BOXES.map((b, i) => `Box ${i + 1}: ${b.weight_g} g · ${b.l}×${b.w}×${b.h} cm`).join("\n");
-        if (!confirm(`Book with Delhivery?\n\n${shipment.name}, ${shipment.city} ${shipment.pin}\n${shipment.payment_mode}${shipment.payment_mode === "COD" ? " · collect ₹" + shipment.cod_amount : ""}\n${DL_BOXES.length > 1 ? DL_BOXES.length + " boxes, delivered together\n" : ""}${boxText}`)) return;
+        if (!confirm(`Book with Delhivery?\n\n${shipment.name}, ${shipment.city} ${shipment.pin}\n${shipment.payment_mode}${shipment.payment_mode === "COD" && !isStaff() ? " · collect ₹" + shipment.cod_amount : ""}\n${DL_BOXES.length > 1 ? DL_BOXES.length + " boxes, delivered together\n" : ""}${boxText}`)) return;
         btn.disabled = true; btn.textContent = "Booking…"; st.textContent = "";
         try {
             const { waybill, box_waybills } = await dlApi({ action: "create", order_id: dlOrderId, shipment });
@@ -968,7 +970,7 @@
         const cod = ready.filter(r => r.shipment.payment_mode === "COD");
         document.getElementById("bulk-sub").textContent = `${ready.length} ready to book${BULK_ROWS.length - ready.length ? ` · ${BULK_ROWS.length - ready.length} need attention` : ""}`;
         document.getElementById("bulk-sum").innerHTML =
-            `<span><b>${ready.length}</b> shipments</span><span><b>${cod.length}</b> COD · collect <b>₹${cod.reduce((n, r) => n + Number(r.shipment.cod_amount || 0), 0).toLocaleString("en-IN")}</b></span>` +
+            `<span><b>${ready.length}</b> shipments</span><span><b>${cod.length}</b> COD${isStaff() ? "" : ` · collect <b>₹${cod.reduce((n, r) => n + Number(r.shipment.cod_amount || 0), 0).toLocaleString("en-IN")}</b>`}</span>` +
             `<span>Total weight <b>${(ready.reduce((n, r) => n + Number(r.shipment.weight_g || 0), 0) / 1000).toFixed(1)} kg</b></span>`;
         const go = document.getElementById("bulk-go");
         go.disabled = !ready.length;
@@ -987,7 +989,7 @@
                 error: `<span class="bulk-err">✗ ${r.msg}</span>`,
             }[r.state];
             return `<tr><td><div style="font-weight:500;color:#1a1714;">${o.guest_name || s.name || "—"}</div><div class="muted">${itemsSummary(o.items)}</div></td>
-              <td>${s.city ? s.city + " " + (s.pin || "") : '<span class="muted">—</span>'}<div class="muted">${s.payment_mode ? (s.payment_mode === "COD" ? "COD ₹" + s.cod_amount : "Prepaid") + " · " + s.weight_g + " g" : ""}</div></td>
+              <td>${s.city ? s.city + " " + (s.pin || "") : '<span class="muted">—</span>'}<div class="muted">${s.payment_mode ? (s.payment_mode === "COD" ? "COD" + (isStaff() ? "" : " ₹" + s.cod_amount) : "Prepaid") + " · " + s.weight_g + " g" : ""}</div></td>
               <td style="text-align:right;">${state}</td></tr>`;
         }).join("");
     }
@@ -1129,7 +1131,7 @@
   </div>` : ""}
   ${i.sku ? `<div class="detail-row"><span class="detail-key" style="font-size:11px;color:#a09890;">SKU</span><span class="detail-val" style="font-size:11px;font-family:monospace;color:#a09890;">${i.sku}</span></div>` : ""}
 `).join("")}
-      <div class="detail-row"><span class="detail-key">Amount</span><span class="detail-val">${amount}</span></div>
+      <div class="detail-row owner-only"><span class="detail-key">Amount</span><span class="detail-val">${amount}</span></div>
       <div class="detail-row"><span class="detail-key">Status</span><span class="detail-val">${STATUS_LABELS[o.status] || o.status || "—"}</span></div>
       <div class="detail-row"><span class="detail-key">Date</span><span class="detail-val">${date} IST</span></div>
     </div>
@@ -1198,8 +1200,8 @@
         const o = allOrders.find(x => x.id === id);
         if (!o) return;
         cancelOrderId = id;
-        const amt = "₹" + ((o.amount_paise || 0) / 100).toLocaleString("en-IN");
-        document.getElementById("cancel-sub").textContent = `${o.guest_name || o.customer_name || "—"} · ${itemsSummary(o.items).replace(/<[^>]+>/g, "")} · ${amt}`;
+        const amt = isStaff() ? "" : " · " + money((o.amount_paise || 0) / 100);
+        document.getElementById("cancel-sub").textContent = `${o.guest_name || o.customer_name || "—"} · ${itemsSummary(o.items).replace(/<[^>]+>/g, "")}${amt}`;
         const notes = [];
         const stockItems = (o.items || []).some(i => !i.is_preorder);
         if (stockItems) notes.push("Items that were taken from stock go back on the shelf.");
