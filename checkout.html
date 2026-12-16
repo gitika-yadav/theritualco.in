@@ -511,7 +511,9 @@
         const cleanPhone = phone.replace(/\D/g, "").replace(/^91/, ""); // strip +91 if present
 
         if (!name || !email || !address || !pincode || !city || !state) {
-            alert("Please complete all delivery details."); return;
+            const missing = [["your name", name], ["email", email], ["address", address], ["pincode", pincode], ["city", city], ["state", state]]
+                .filter(([, v]) => !v).map(([k]) => k);
+            alert("Please add " + missing.join(", ") + "."); return;
         }
         if (name.trim().length < 2) {
             alert("Please enter your full name."); return;
@@ -851,13 +853,24 @@
         const msg   = document.getElementById("pincode-msg");
         let pinValid = false;
         let debounce;
+        let manual = false;   // lookup service down: customer types city and state
 
         window.isPincodeValid = () => pinValid;
+
+        // When the pincode service can't be reached, open City and State for typing
+        // so the order can still go through.
+        function openManual(on) {
+            manual = on;
+            [city, state].forEach(el => {
+                el.readOnly = !on;
+                el.style.background = on ? "" : "#f5f2ee";
+            });
+        }
 
         pin.addEventListener("input", () => {
             pin.value = pin.value.replace(/\D/g, "").slice(0, 6); // digits only
             pinValid = false;
-            city.value = ""; state.value = "";
+            if (!manual) { city.value = ""; state.value = ""; }
             msg.textContent = "";
             clearTimeout(debounce);
             if (pin.value.length === 6) {
@@ -869,25 +882,38 @@
             msg.textContent = "Checking pincode…";
             msg.style.color = "#a09890";
             try {
-                const res  = await fetch("https://api.postalpincode.in/pincode/" + code);
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 5000);
+                const res  = await fetch("https://api.postalpincode.in/pincode/" + code, { signal: ctrl.signal });
+                clearTimeout(timer);
                 const data = await res.json();
                 const rec  = data && data[0];
                 if (rec && rec.Status === "Success" && rec.PostOffice && rec.PostOffice.length) {
                     const po = rec.PostOffice[0];
+                    openManual(false);
                     city.value  = po.District;
                     state.value = po.State;
                     pinValid = true;
                     msg.textContent = "✓ " + po.District + ", " + po.State;
                     msg.style.color = "#27ae60";
-                } else {
+                } else if (rec && rec.Status === "Error") {
                     pinValid = false;
                     msg.textContent = "We couldn't find this pincode. Please check.";
                     msg.style.color = "#c0392b";
+                } else {
+                    throw new Error("lookup unavailable");
                 }
             } catch {
-                // API down — don't block the sale; accept format-valid pincode
+                // Service down or slow: don't block the sale. Accept a format-valid pincode
+                // and let the customer type their city and state.
                 pinValid = /^[1-9][0-9]{5}$/.test(code);
-                msg.textContent = pinValid ? "Pincode accepted." : "Enter a valid 6-digit pincode.";
+                if (pinValid) {
+                    openManual(true);
+                    msg.textContent = "Pincode accepted. Please type your city and state.";
+                    if (!city.value) city.focus();
+                } else {
+                    msg.textContent = "Enter a valid 6-digit pincode.";
+                }
                 msg.style.color = pinValid ? "#27ae60" : "#c0392b";
             }
         }
