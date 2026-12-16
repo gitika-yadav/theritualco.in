@@ -300,6 +300,8 @@
             <div class="dl-section">Payment</div>
             <div class="modal-field span-2"><label class="modal-label">Mode</label>
                 <select id="dl-mode" onchange="dlModeChange()"><option value="Prepaid">Prepaid</option><option value="COD">COD</option></select></div>
+            <div class="modal-field span-2"><label class="modal-label">Speed</label>
+                <select id="dl-speed"><option value="Surface">Surface (standard)</option><option value="Express">Express (faster, costs more)</option></select></div>
             <div class="modal-field span-2 owner-only"><label class="modal-label">COD to collect (₹)</label><input id="dl-cod" type="number" min="0"/></div>
             <div class="modal-field span-2 owner-only"><label class="modal-label">Declared value (₹)</label><input id="dl-value" type="number" min="1"/></div>
 
@@ -633,7 +635,7 @@
     let dlOrderId = null;
     const DL_FIELDS = { name: "name", phone: "phone", add: "add", city: "city", state: "state", pin: "pin",
         payment_mode: "mode", cod_amount: "cod", total_amount: "value", products_desc: "desc",
-        pickup_location: "pickup" };
+        pickup_location: "pickup", shipping_mode: "speed" };
     // Lines (one per order item) and boxes for the open order.
     let DL_LINES = [], DL_BOXES = [];
     const dlEsc = (v) => String(v ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -884,7 +886,7 @@
         shipment.boxes = DL_BOXES.map(b => ({ weight_g: b.weight_g, l: b.l, w: b.w, h: b.h, lines: b.lines }));
         Object.assign(shipment, { weight_g: DL_BOXES.reduce((n, b) => n + b.weight_g, 0), l: DL_BOXES[0].l, w: DL_BOXES[0].w, h: DL_BOXES[0].h });
         const boxText = DL_BOXES.map((b, i) => `Box ${i + 1}: ${b.weight_g} g · ${b.l}×${b.w}×${b.h} cm`).join("\n");
-        if (!confirm(`Book with Delhivery?\n\n${shipment.name}, ${shipment.city} ${shipment.pin}\n${shipment.payment_mode}${shipment.payment_mode === "COD" && !isStaff() ? " · collect ₹" + shipment.cod_amount : ""}\n${DL_BOXES.length > 1 ? DL_BOXES.length + " boxes, delivered together\n" : ""}${boxText}`)) return;
+        if (!confirm(`Book with Delhivery?\n\n${shipment.name}, ${shipment.city} ${shipment.pin}\n${shipment.payment_mode}${shipment.payment_mode === "COD" && !isStaff() ? " · collect ₹" + shipment.cod_amount : ""} · ${shipment.shipping_mode === "Express" ? "EXPRESS" : "Surface"}\n${DL_BOXES.length > 1 ? DL_BOXES.length + " boxes, delivered together\n" : ""}${boxText}`)) return;
         btn.disabled = true; btn.textContent = "Booking…"; st.textContent = "";
         try {
             const { waybill, box_waybills } = await dlApi({ action: "create", order_id: dlOrderId, shipment });

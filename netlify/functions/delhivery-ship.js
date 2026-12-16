@@ -177,7 +177,7 @@ function defaultsFor(order) {
         city: addr.city,
         state: addr.state,
         pin: addr.pin,
-        payment_mode: isCod ? "COD" : "Prepaid",
+        payment_mode: isCod ? "COD" : "Prepaid", shipping_mode: "Surface",
         cod_amount: isCod ? Math.max(0, amount - Math.round((order.amount_paid_paise || 0) / 100)) : 0, // COD advance already paid online
         total_amount: amount || mrp,
         products_desc: desc.slice(0, 250),
@@ -316,7 +316,7 @@ exports.handler = async (event) => {
         const base = {
             name: s.name, add: s.add, pin: String(s.pin), city: s.city, state: s.state, country: "India",
             phone: s.phone, order: s.order_ref, payment_mode: s.payment_mode,
-            shipping_mode: "Surface", seller_name: "The Ritual Co.",
+            shipping_mode: s.shipping_mode === "Express" ? "Express" : "Surface", seller_name: "The Ritual Co.",
         };
         const cod = s.payment_mode === "COD" ? rupees(s.cod_amount) : 0;
         let shipments;
