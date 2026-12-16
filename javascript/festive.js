@@ -64,7 +64,7 @@
     window.RC_FESTIVE = key;
 
     var css = document.createElement("link");
-    css.rel = "stylesheet"; css.href = "/css/festive.css?v=4";
+    css.rel = "stylesheet"; css.href = "/css/festive.css?v=5";
     document.head.appendChild(css);
     document.documentElement.classList.add("festive-" + key);
 
@@ -95,8 +95,19 @@
         document.body.insertBefore(bar, document.body.firstChild);
         document.documentElement.classList.add("has-fest-bar");
         bar.querySelector(".rc-fest-x").addEventListener("click", function () {
-            bar.remove();
-            document.documentElement.classList.remove("has-fest-bar");
+            // Scrolled down: take the bar's height off the scroll position too, so what
+            // you're reading stays where it is. At the top, the page slides up (CSS transition).
+            var h = bar.offsetHeight, y = window.scrollY || 0;
+            if (y > h) {
+                document.body.style.transition = "none";
+                bar.remove();
+                document.documentElement.classList.remove("has-fest-bar");
+                window.scrollTo(0, y - h);
+                requestAnimationFrame(function () { document.body.style.transition = ""; });
+            } else {
+                bar.remove();
+                document.documentElement.classList.remove("has-fest-bar");
+            }
             try { sessionStorage.setItem("rc_festive_bar_" + key, "x"); } catch (e) {}
         });
     }

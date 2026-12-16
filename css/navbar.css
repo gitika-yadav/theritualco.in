@@ -8,11 +8,21 @@
   display:flex;
   justify-content:space-between;
   align-items:center;
-  background:rgba(247,242,236,.92);
-  backdrop-filter:blur(18px);
   border-bottom:1px solid rgba(0,0,0,.05);
   z-index:99999;
   box-sizing:border-box;
+}
+/* The frosted background sits on a layer behind the navbar's content. Putting
+   backdrop-filter on .navbar itself would make the navbar the frame for the fixed
+   phone menu, pushing the menu down by the festive bar's height a second time. */
+.navbar::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  background:rgba(247,242,236,.92);
+  -webkit-backdrop-filter:blur(18px);
+  backdrop-filter:blur(18px);
 }
 
 .nav-left{
@@ -93,6 +103,7 @@
     width:82%;
     max-width:340px;
     height:calc(100vh - 88px);
+    height:calc(100dvh - 88px);
     background:#F7F2EC;
     display:flex;
     flex-direction:column;
@@ -105,6 +116,12 @@
     overflow-y:auto;
     margin:0;
     box-shadow:4px 0 24px rgba(0,0,0,.08);
+  }
+
+  /* Phones: the menu covers the full width, and the logo stays on one line */
+  @media(max-width:600px){
+    .nav-links{ width:100%; max-width:none; box-shadow:none; }
+    .nav-logo{ white-space:nowrap; font-size:22px; margin-right:12px; }
   }
 
   #nav-links.active{
