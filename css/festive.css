@@ -30,8 +30,11 @@ html.has-fest-bar .navbar { top: var(--fest-bar-h) !important; }
     html.has-fest-bar body.tr-product-page .product__media { top: calc(84px + var(--fest-bar-h)) !important; }
 }
 @media (max-width: 900px) {
-    html.has-fest-bar .nav-links { top: calc(88px + var(--fest-bar-h)) !important; height: calc(100vh - 88px - var(--fest-bar-h)) !important; }
+    html.has-fest-bar .nav-links { top: calc(88px + var(--fest-bar-h)) !important; height: calc(100dvh - 88px - var(--fest-bar-h)) !important; transition: transform .3s ease, top .25s ease; }
 }
+/* Closing the bar slides the page up smoothly instead of jumping */
+body { transition: margin-top .25s ease; }
+.navbar { transition: top .25s ease; }
 
 /* Homepage: its own trust bar under the navbar turns festive instead of adding a second bar */
 .v2-bar.rc-fest-v2bar { background: var(--fest-bg) !important; color: var(--fest-ink) !important; }
