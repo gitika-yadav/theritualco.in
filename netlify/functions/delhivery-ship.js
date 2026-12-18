@@ -313,70 +313,82 @@ exports.handler = async (event) => {
         const bad = sanity(boxes.map(b => ({ ...b, weight_g: b.weight_g || s.weight_g, l: b.l || s.l, w: b.w || s.w, h: b.h || s.h })), lines);
         if (bad.length && !s.confirm_unusual) return json(400, { error: bad.join(" · "), unusual: bad });
 
-        const base = {
-            name: s.name, add: s.add, pin: String(s.pin), city: s.city, state: s.state, country: "India",
-            phone: s.phone, order: s.order_ref, payment_mode: s.payment_mode,
-            shipping_mode: s.shipping_mode === "Express" ? "Express" : "Surface", seller_name: "The Ritual Co.",
-        };
-        const cod = s.payment_mode === "COD" ? rupees(s.cod_amount) : 0;
-        let shipments;
+        // A re-shipped order (earlier AWB cancelled) reuses its order ref, which
+        // Delhivery rejects as a duplicate, so retry as TRC-XXXX-R2, -R3.
+        const book = async (ref) => {
+            const base = {
+                name: s.name, add: s.add, pin: String(s.pin), city: s.city, state: s.state, country: "India",
+                phone: s.phone, order: ref, payment_mode: s.payment_mode,
+                shipping_mode: s.shipping_mode === "Express" ? "Express" : "Surface", seller_name: "The Ritual Co.",
+            };
+            const cod = s.payment_mode === "COD" ? rupees(s.cod_amount) : 0;
+            let shipments;
 
-        if (boxes.length === 1) {
-            const box = boxes[0];
-            shipments = [{
-                ...base,
-                cod_amount: String(cod),
-                total_amount: String(rupees(s.total_amount)),
-                products_desc: s.products_desc || describe(lines),
-                quantity: String(s.quantity),
-                weight: String(rupees(box.weight_g || s.weight_g)),
-                shipment_length: String(box.l || s.l), shipment_width: String(box.w || s.w), shipment_height: String(box.h || s.h),
-                waybill: "",
-            }];
-        } else {
-            // MPS: Delhivery needs a pre-fetched waybill for every box.
-            const wb = await fetchWaybills(boxes.length);
-            if (wb.length < boxes.length) return json(502, { error: "Couldn't get waybill numbers from Delhivery for the boxes — try again in a minute" });
-            const boxLines = boxes.map(b => lines.filter(x => (b.lines || []).map(Number).includes(x.idx)));
-            const values = boxLines.map(bl => bl.reduce((n, x) => n + x.unit * x.qty, 0) || 1);
-            const totals = splitAmount(rupees(s.total_amount), values);
-            const cods = cod ? splitAmount(cod, values) : values.map(() => 0);
-            shipments = boxes.map((box, i) => ({
-                ...base,
-                waybill: wb[i],
-                master_id: wb[0],
-                shipment_type: "MPS",
-                mps_children: String(boxes.length),
-                mps_amount: String(cod),
-                cod_amount: String(cods[i]),
-                total_amount: String(totals[i]),
-                products_desc: `Box ${i + 1}/${boxes.length}: ${describe(boxLines[i])}`.slice(0, 250),
-                quantity: String(boxLines[i].reduce((n, x) => n + x.pieces, 0) || 1),
-                weight: String(rupees(box.weight_g)),
-                shipment_length: String(box.l), shipment_width: String(box.w), shipment_height: String(box.h),
-            }));
-        }
-
-        const payload = { shipments, pickup_location: { name: s.pickup_location || PICKUP_LOCATION } };
-        const r = await delhivery("/api/cmu/create.json", {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: "format=json&data=" + encodeURIComponent(JSON.stringify(payload)),
-        });
-
-        const pkgs = (r.data && r.data.packages) || [];
-        const okPkgs = pkgs.filter(p => p.waybill && (!p.status || String(p.status).toLowerCase() === "success"));
-        if (!r.ok || okPkgs.length !== shipments.length) {
-            // Never leave half an order booked: cancel any box that did go through.
-            for (const p of okPkgs) {
-                await delhivery("/api/p/edit", { method: "POST", headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ waybill: String(p.waybill), cancellation: "true" }) }).catch(() => {});
+            if (boxes.length === 1) {
+                const box = boxes[0];
+                shipments = [{
+                    ...base,
+                    cod_amount: String(cod),
+                    total_amount: String(rupees(s.total_amount)),
+                    products_desc: s.products_desc || describe(lines),
+                    quantity: String(s.quantity),
+                    weight: String(rupees(box.weight_g || s.weight_g)),
+                    shipment_length: String(box.l || s.l), shipment_width: String(box.w || s.w), shipment_height: String(box.h || s.h),
+                    waybill: "",
+                }];
+            } else {
+                // MPS: Delhivery needs a pre-fetched waybill for every box.
+                const wb = await fetchWaybills(boxes.length);
+                if (wb.length < boxes.length) return { fail: json(502, { error: "Couldn't get waybill numbers from Delhivery for the boxes — try again in a minute" }) };
+                const boxLines = boxes.map(b => lines.filter(x => (b.lines || []).map(Number).includes(x.idx)));
+                const values = boxLines.map(bl => bl.reduce((n, x) => n + x.unit * x.qty, 0) || 1);
+                const totals = splitAmount(rupees(s.total_amount), values);
+                const cods = cod ? splitAmount(cod, values) : values.map(() => 0);
+                shipments = boxes.map((box, i) => ({
+                    ...base,
+                    waybill: wb[i],
+                    master_id: wb[0],
+                    shipment_type: "MPS",
+                    mps_children: String(boxes.length),
+                    mps_amount: String(cod),
+                    cod_amount: String(cods[i]),
+                    total_amount: String(totals[i]),
+                    products_desc: `Box ${i + 1}/${boxes.length}: ${describe(boxLines[i])}`.slice(0, 250),
+                    quantity: String(boxLines[i].reduce((n, x) => n + x.pieces, 0) || 1),
+                    weight: String(rupees(box.weight_g)),
+                    shipment_length: String(box.l), shipment_width: String(box.w), shipment_height: String(box.h),
+                }));
             }
-            const bad = pkgs.find(p => !okPkgs.includes(p));
-            const why = (bad && bad.remarks && [].concat(bad.remarks).join("; ")) || r.data.rmk || r.data.error || `HTTP ${r.status}`;
-            console.error("[DELHIVERY_CREATE]", JSON.stringify(r.data).slice(0, 2000));
-            return json(502, { error: "Delhivery: " + why + (okPkgs.length ? " (the boxes that did go through were cancelled)" : "") });
+
+            const payload = { shipments, pickup_location: { name: s.pickup_location || PICKUP_LOCATION } };
+            const r = await delhivery("/api/cmu/create.json", {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: "format=json&data=" + encodeURIComponent(JSON.stringify(payload)),
+            });
+
+            const pkgs = (r.data && r.data.packages) || [];
+            const okPkgs = pkgs.filter(p => p.waybill && (!p.status || String(p.status).toLowerCase() === "success"));
+            if (!r.ok || okPkgs.length !== shipments.length) {
+                // Never leave half an order booked: cancel any box that did go through.
+                for (const p of okPkgs) {
+                    await delhivery("/api/p/edit", { method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ waybill: String(p.waybill), cancellation: "true" }) }).catch(() => {});
+                }
+                const bad = pkgs.find(p => !okPkgs.includes(p));
+                const why = (bad && bad.remarks && [].concat(bad.remarks).join("; ")) || r.data.rmk || r.data.error || `HTTP ${r.status}`;
+                console.error("[DELHIVERY_CREATE]", JSON.stringify(r.data).slice(0, 2000));
+                return { why, fail: json(502, { error: "Delhivery: " + why + (okPkgs.length ? " (the boxes that did go through were cancelled)" : "") }) };
+            }
+            return { shipments, okPkgs };
+        };
+        let booked;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+            booked = await book(attempt === 1 ? s.order_ref : `${s.order_ref}-R${attempt}`);
+            if (!booked.fail || !/duplicate/i.test(booked.why || "")) break;
         }
+        if (booked.fail) return booked.fail;
+        const { shipments, okPkgs } = booked;
         const waybills = shipments.map(sh => sh.waybill).filter(Boolean);
         const waybill = String(shipments.length > 1 ? shipments[0].master_id : okPkgs[0].waybill);
         const boxWaybills = shipments.length > 1 ? waybills.map(String) : [waybill];

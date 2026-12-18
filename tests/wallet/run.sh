@@ -51,6 +51,7 @@ node tests/meta/pixel.test.js
 node tests/payments/settle.test.js
 node tests/admin/kit-pack.test.js
 node tests/admin/ship-boxes.test.js
+node tests/admin/ship-duplicate.test.js
 node tests/admin/customers.test.js
 node tests/analytics/margins.test.js
 node tests/inventory/insights.test.js
