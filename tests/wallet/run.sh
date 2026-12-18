@@ -54,6 +54,7 @@ node tests/admin/pool-move.test.js
 node tests/admin/ship-boxes.test.js
 node tests/admin/ship-duplicate.test.js
 node tests/admin/customers.test.js
+node tests/admin/briefing.test.js
 node tests/analytics/margins.test.js
 node tests/inventory/insights.test.js
 node tests/planning/planning.test.js
