@@ -8,12 +8,13 @@
 //   POST { action:"notify_out", event_name, date_out, notes, rows:[{product_id, product_name, color, qty_leased}] }
 //        -> one email to the marketing team (CC owner) after a batch of "add"s
 //   POST { action:"pool_move", product_id, product_name, color, qty, note }
-//        -> add (+qty) or take out (-qty) opened stock from the event pool
+//        -> add (+qty) or take out (-qty) opened stock from the event pool;
+//           website stock moves the other way by the same amount
 // "add" draws from the event pool and is refused if the pool doesn't have enough.
 // All actions require the same admin session token used by orders.html/compliance.html.
 
 const { createClient } = require("@supabase/supabase-js");
-const { verifyAdminToken, getTokenFromEvent, hasArea } = require("./shared/verify-admin-token");
+const { verifyAdminToken, getTokenFromEvent, hasArea, adminRole, adminUser } = require("./shared/verify-admin-token");
 const { logActivity } = require("./shared/admin-users");
 const { poolAvailable: poolAvailableFor } = require("./shared/event-pool");
 const { stockOutEmail, stockBackEmail } = require("./shared/event-ops");
@@ -48,7 +49,8 @@ exports.handler = async (event) => {
             if (body.action === "list") return await listEvents();
             const run = { add: addItem, return: markReturn, return_batch: markReturnBatch, pool_move: poolMove }[body.action];
             if (run) {
-                const res = await run(body);
+                const me = adminUser(token);
+                const res = await run(body, me.userId ? me.name : adminRole(token));
                 if (res.statusCode === 200) {
                     const units = body.action === "add" ? Number(body.qty_leased) : body.action === "pool_move" ? Number(body.qty)
                         : body.action === "return" ? Number(body.qty_returned) : (body.items || []).reduce((s, i) => s + (Number(i.qty_returned) || 0), 0);
@@ -81,7 +83,10 @@ async function listEvents() {
     return { statusCode: 200, body: JSON.stringify({ events: ev.data, pool_moves: pool.data }) };
 }
 
-async function poolMove(body) {
+// Moving opened stock into the event pool takes the same units off website
+// stock (and taking it out of the pool puts them back), so the two never
+// double count. Logged in the stock log with the pool note as the reason.
+async function poolMove(body, actor) {
     const { product_id, product_name, color, note } = body;
     const qty = parseInt(body.qty, 10);
     if (!product_id || !color || !qty) {
@@ -93,13 +98,30 @@ async function poolMove(body) {
             return { statusCode: 400, body: JSON.stringify({ error: `Only ${Math.max(available, 0)} ${product_name || product_id} · ${color} in the pool right now` }) };
         }
     }
+    const { data: inv, error: invErr } = await supabase
+        .from("inventory").select("sku, stock").eq("product_id", product_id).ilike("color", color).maybeSingle();
+    if (invErr) return { statusCode: 500, body: JSON.stringify({ error: invErr.message }) };
+    if (!inv) return { statusCode: 400, body: JSON.stringify({ error: `No stock row for ${product_name || product_id} · ${color}` }) };
+    if (qty > 0 && (inv.stock || 0) < qty) {
+        return { statusCode: 400, body: JSON.stringify({ error: `Only ${inv.stock || 0} ${product_name || product_id} · ${color} in stock to move into the pool` }) };
+    }
+
+    const label = (note || "").trim();
+    const reason = `${qty > 0 ? "Moved to" : "Taken back from"} event pool${label ? ": " + label : ""}`;
+    const adjust = (delta, why) => supabase.rpc("adjust_stock", { p_sku: inv.sku, p_mode: "add", p_qty: delta, p_reason: why, p_actor: actor || "admin", p_field: "stock" });
+    const adj = await adjust(-qty, reason);
+    if (adj.error) return { statusCode: 500, body: JSON.stringify({ error: adj.error.message }) };
+
     const { data, error } = await supabase
         .from("event_pool_moves")
-        .insert({ product_id, product_name: product_name || product_id, color, qty, note: (note || "").trim() || null })
+        .insert({ product_id, product_name: product_name || product_id, color, qty, note: label || null })
         .select()
         .single();
-    if (error) return { statusCode: 500, body: JSON.stringify({ error: error.message }) };
-    return { statusCode: 200, body: JSON.stringify({ move: data }) };
+    if (error) {
+        await adjust(qty, "Undo: event pool move failed");
+        return { statusCode: 500, body: JSON.stringify({ error: error.message }) };
+    }
+    return { statusCode: 200, body: JSON.stringify({ move: data, stock: adj.data }) };
 }
 
 async function addItem(body) {
